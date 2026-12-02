@@ -3,6 +3,8 @@
  */
 
 export const DEFAULT_PROFILE = {
+  id: 'prof-default',
+  label: 'Senior Backend Engineer',
   fullName: 'Subhadeep Das',
   currentTitle: 'Senior Backend Engineer',
   targetRole: 'Staff / Senior Backend Engineer (Distributed Systems)',
@@ -135,6 +137,9 @@ export const DEFAULT_RESUME = {
   ],
   bottomLayout: 'grid',
   certificationsTitle: '',
+  educationPrimaryField: 'degree', // 'degree' | 'institution'
+  sectionTitles: {},
+  customSections: [],
   sectionOrder: ['summary', 'skills', 'experience', 'projects', 'education', 'certifications']
 };
 
@@ -228,4 +233,3 @@ export const DEFAULT_AI_CONFIG = {
   ollamaModel: 'deepseek-coder:6.7b',
   timeoutSeconds: 30
 };
-
