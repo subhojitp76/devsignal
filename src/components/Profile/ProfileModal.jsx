@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { extractTextFromPdf } from '../../services/pdfParser';
 import { parseResumeContent, enhanceResumeWithAi } from '../../services/parserService';
@@ -14,7 +14,9 @@ import {
   AlertCircle,
   Briefcase,
   Layers,
-  ArrowRight
+  ArrowRight,
+  Copy,
+  Edit2
 } from 'lucide-react';
 
 export default function ProfileModal() {
@@ -23,6 +25,13 @@ export default function ProfileModal() {
     setIsProfileOpen, 
     profile, 
     updateProfile, 
+    profiles = [],
+    activeProfileId,
+    switchProfile,
+    createProfile,
+    duplicateProfile,
+    renameProfile,
+    deleteProfile,
     updateResumeData,
     saveResumeSnapshot,
     aiConfig,
@@ -36,6 +45,16 @@ export default function ProfileModal() {
   const [isParsing, setIsParsing] = useState(false);
   const [parseStatus, setParseStatus] = useState('');
   const [autoEnhanceWithAi, setAutoEnhanceWithAi] = useState(true);
+  const [ingestTarget, setIngestTarget] = useState('current'); // 'current' | 'new'
+  const [editingProfileId, setEditingProfileId] = useState(null);
+  const [editingLabel, setEditingLabel] = useState('');
+
+  // Keep draftProfile in sync when active profile switches or modal opens
+  useEffect(() => {
+    if (isProfileOpen && profile) {
+      setDraftProfile({ ...profile });
+    }
+  }, [isProfileOpen, profile?.id]);
 
   if (!isProfileOpen) return null;
 
@@ -85,18 +104,29 @@ export default function ProfileModal() {
         coreSkills: parsedSkills.length > 0 ? parsedSkills : (draftProfile.coreSkills || [])
       };
 
-      setDraftProfile(newProf);
-      updateProfile(newProf);
-      updateResumeData(parsedData);
+      if (ingestTarget === 'new') {
+        const customLabel = parsedData.personalInfo?.title || file.name.replace(/\.[^/.]+$/, '') || 'Imported Profile';
+        createProfile({
+          label: customLabel,
+          customProfile: newProf,
+          customResume: parsedData,
+          switchToNew: true
+        });
+        showToast(autoEnhanceWithAi ? 'Imported as new profile with AI enhancements!' : 'Imported as new profile successfully!', 'success');
+      } else {
+        setDraftProfile(newProf);
+        updateProfile(newProf);
+        updateResumeData(parsedData);
 
-      saveResumeSnapshot({
-        title: `Imported from ${file.name}`,
-        description: `Parsed structure from uploaded PDF (${(file.size / 1024).toFixed(1)} KB)`,
-        source: 'pdf_import',
-        customResumeData: parsedData
-      });
+        saveResumeSnapshot({
+          title: `Imported from ${file.name}`,
+          description: `Parsed structure from uploaded PDF (${(file.size / 1024).toFixed(1)} KB)`,
+          source: 'pdf_import',
+          customResumeData: parsedData
+        });
 
-      showToast(autoEnhanceWithAi ? 'Resume parsed & AI-enhanced with STAR bullets successfully!' : 'Resume parsed! Profile and Resume Builder seeded successfully.', 'success');
+        showToast(autoEnhanceWithAi ? 'Resume parsed & AI-enhanced with STAR bullets successfully!' : 'Resume parsed! Profile and Resume Builder seeded successfully.', 'success');
+      }
       setParseStatus('');
     } catch (err) {
       console.error(err);
@@ -143,18 +173,30 @@ export default function ProfileModal() {
         coreSkills: parsedSkills.length > 0 ? parsedSkills : (draftProfile.coreSkills || [])
       };
 
-      setDraftProfile(newProf);
-      updateProfile(newProf);
-      updateResumeData(parsedData);
+      if (ingestTarget === 'new') {
+        const customLabel = parsedData.personalInfo?.title || 'Imported Profile';
+        createProfile({
+          label: customLabel,
+          customProfile: newProf,
+          customResume: parsedData,
+          switchToNew: true
+        });
+        showToast(autoEnhanceWithAi ? 'Pasted text imported into new profile with AI enhancements!' : 'Pasted text imported into new profile successfully!', 'success');
+      } else {
+        setDraftProfile(newProf);
+        updateProfile(newProf);
+        updateResumeData(parsedData);
 
-      saveResumeSnapshot({
-        title: 'Imported from Pasted Text',
-        description: 'Parsed structure from pasted resume content',
-        source: 'pdf_import',
-        customResumeData: parsedData
-      });
+        saveResumeSnapshot({
+          title: 'Imported from Pasted Text',
+          description: 'Parsed structure from pasted resume content',
+          source: 'pdf_import',
+          customResumeData: parsedData
+        });
 
-      showToast(autoEnhanceWithAi ? 'Resume text parsed & AI-enhanced with STAR bullets successfully!' : 'Resume parsed and applied successfully!', 'success');
+        showToast(autoEnhanceWithAi ? 'Resume text parsed & AI-enhanced with STAR bullets successfully!' : 'Resume parsed and applied successfully!', 'success');
+      }
+
       setShowPasteArea(false);
       setRawTextPaste('');
     } catch (err) {
@@ -162,6 +204,13 @@ export default function ProfileModal() {
     } finally {
       setIsParsing(false);
       setParseStatus('');
+    }
+  };
+
+  const handleCreateNewProfile = () => {
+    const label = prompt('Enter a label / title for the new profile:', 'Full Stack Engineer');
+    if (label && label.trim()) {
+      createProfile({ label: label.trim(), cloneFromActive: false });
     }
   };
 
@@ -241,8 +290,250 @@ export default function ProfileModal() {
         </div>
 
         {/* Scrollable Content */}
-        <div style={{ padding: '24px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+        <div style={{ padding: '24px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
           
+          {/* Section 0: Multi-Profile Switcher & Manager */}
+          <div style={{
+            background: 'rgba(15, 23, 42, 0.7)',
+            border: '1px solid var(--border-medium)',
+            borderRadius: 'var(--radius-md)',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Layers className="w-4 h-4 text-sky-400" />
+                <h3 style={{ fontSize: '13px', fontWeight: 700, color: '#f8fafc', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                  Developer Profiles ({profiles.length})
+                </h3>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <button
+                  type="button"
+                  onClick={handleCreateNewProfile}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '5px 10px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'rgba(56, 189, 248, 0.12)',
+                    border: '1px solid rgba(56, 189, 248, 0.3)',
+                    color: '#38bdf8',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                  title="Create a new profile"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Profile</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => duplicateProfile(activeProfileId)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '5px 10px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'rgba(30, 41, 59, 0.7)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                    fontSize: '11px',
+                    fontWeight: 500,
+                    cursor: 'pointer'
+                  }}
+                  title="Clone active profile and its tailored resume"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Clone Active</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Profile Selection Cards */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+              gap: '8px'
+            }}>
+              {profiles.map(p => {
+                const isActive = p.id === activeProfileId;
+                const isEditingThis = editingProfileId === p.id;
+                return (
+                  <div
+                    key={p.id}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 'var(--radius-sm)',
+                      background: isActive ? 'rgba(56, 189, 248, 0.1)' : 'rgba(30, 41, 59, 0.4)',
+                      border: isActive ? '1px solid #38bdf8' : '1px solid var(--border-subtle)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '6px',
+                      cursor: isActive ? 'default' : 'pointer',
+                      transition: 'all 0.15s'
+                    }}
+                    onClick={() => {
+                      if (!isActive && !isEditingThis) {
+                        switchProfile(p.id);
+                      }
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '6px' }}>
+                      {isEditingThis ? (
+                        <input
+                          type="text"
+                          value={editingLabel}
+                          onChange={e => setEditingLabel(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              renameProfile(p.id, editingLabel);
+                              setEditingProfileId(null);
+                            } else if (e.key === 'Escape') {
+                              setEditingProfileId(null);
+                            }
+                          }}
+                          onClick={e => e.stopPropagation()}
+                          autoFocus
+                          style={{
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            padding: '2px 6px',
+                            borderRadius: '3px',
+                            width: '100%'
+                          }}
+                        />
+                      ) : (
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            color: isActive ? '#38bdf8' : '#f8fafc',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis'
+                          }}>
+                            {p.label || p.targetRole || 'Profile'}
+                          </div>
+                          <div style={{
+                            fontSize: '11px',
+                            color: 'var(--text-muted)',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            marginTop: '2px'
+                          }}>
+                            {p.currentTitle || 'Developer'}
+                          </div>
+                        </div>
+                      )}
+
+                      {isActive && !isEditingThis && (
+                        <span style={{
+                          fontSize: '9px',
+                          fontWeight: 700,
+                          color: '#090d16',
+                          background: '#38bdf8',
+                          padding: '1px 5px',
+                          borderRadius: 'var(--radius-full)',
+                          flexShrink: 0
+                        }}>
+                          ACTIVE
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Action buttons on chip */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '4px',
+                        marginTop: '2px'
+                      }}
+                      onClick={e => e.stopPropagation()}
+                    >
+                      <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+                        {(p.coreSkills || []).length} skills
+                      </span>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        {isEditingThis ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                renameProfile(p.id, editingLabel);
+                                setEditingProfileId(null);
+                              }}
+                              style={{ padding: '2px 4px', color: '#38bdf8', background: 'none', border: 'none', cursor: 'pointer' }}
+                              title="Save name"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingProfileId(null)}
+                              style={{ padding: '2px 4px', color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
+                              title="Cancel"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingProfileId(p.id);
+                                setEditingLabel(p.label || p.targetRole || '');
+                              }}
+                              style={{ padding: '2px', color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
+                              title="Rename profile"
+                            >
+                              <Edit2 className="w-3 h-3 hover:text-white" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => duplicateProfile(p.id)}
+                              style={{ padding: '2px', color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
+                              title="Duplicate profile"
+                            >
+                              <Copy className="w-3 h-3 hover:text-white" />
+                            </button>
+                            {profiles.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (confirm(`Are you sure you want to delete profile "${p.label}"?`)) {
+                                    deleteProfile(p.id);
+                                  }
+                                }}
+                                style={{ padding: '2px', color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
+                                title="Delete profile"
+                              >
+                                <Trash2 className="w-3 h-3 hover:text-rose-400" />
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Section 1: Resume Upload / Ingestion */}
           <div style={{
             background: 'rgba(30, 41, 59, 0.5)',
@@ -274,7 +565,42 @@ export default function ProfileModal() {
                 </p>
               </div>
 
-              <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
+              {/* Ingestion Destination Target Option */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '16px',
+                padding: '6px 14px',
+                background: 'rgba(15, 23, 42, 0.7)',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid var(--border-subtle)',
+                flexWrap: 'wrap'
+              }}>
+                <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Destination:</span>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: '#f8fafc', cursor: 'pointer' }}>
+                  <input
+                    type="radio"
+                    name="ingestTarget"
+                    checked={ingestTarget === 'current'}
+                    onChange={() => setIngestTarget('current')}
+                    style={{ accentColor: '#38bdf8', cursor: 'pointer' }}
+                  />
+                  <span>Update Active Profile ({profile.label || 'Active'})</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: '#f8fafc', cursor: 'pointer' }}>
+                  <input
+                    type="radio"
+                    name="ingestTarget"
+                    checked={ingestTarget === 'new'}
+                    onChange={() => setIngestTarget('new')}
+                    style={{ accentColor: '#38bdf8', cursor: 'pointer' }}
+                  />
+                  <span>Import as New Profile</span>
+                </label>
+              </div>
+
+              <div style={{ display: 'flex', gap: '10px', marginTop: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
                 <label style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -377,9 +703,28 @@ export default function ProfileModal() {
 
           {/* Section 2: Verified Profile Details Form */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <h3 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              Base Profile Verification &amp; Settings
-            </h3>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <h3 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                Profile Fields &amp; Information: {draftProfile.label || 'Active Profile'}
+              </h3>
+              <span style={{ fontSize: '11px', color: '#38bdf8', fontWeight: 600 }}>
+                ID: {draftProfile.id}
+              </span>
+            </div>
+
+            {/* Profile Label */}
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                Profile Name / Focus Track (e.g. Senior Backend, Full Stack React/Node, SRE/Platform)
+              </label>
+              <input
+                type="text"
+                value={draftProfile.label || ''}
+                onChange={e => setDraftProfile(p => ({ ...p, label: e.target.value }))}
+                placeholder="e.g. Senior Backend Engineer (Distributed Systems)"
+                style={{ width: '100%' }}
+              />
+            </div>
 
             {/* Row 1: Name & Current Role */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>

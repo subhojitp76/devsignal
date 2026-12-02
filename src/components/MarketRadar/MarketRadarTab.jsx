@@ -55,6 +55,14 @@ export default function MarketRadarTab() {
   const [selectedTrackId, setSelectedTrackId] = useState(() => detectEngineeringTrack(profile.targetRole || ''));
   const [useAtsOverlay, setUseAtsOverlay] = useState(true);
 
+  // Sync track when profile switches
+  useEffect(() => {
+    if (profile?.targetRole) {
+      const detected = detectEngineeringTrack(profile.targetRole);
+      if (detected) setSelectedTrackId(detected);
+    }
+  }, [profile?.id, profile?.targetRole]);
+
   // AI Custom Blueprint Modal State
   const [isGeneratingAiBlueprint, setIsGeneratingAiBlueprint] = useState(false);
   const [generatingSkillName, setGeneratingSkillName] = useState(null);
