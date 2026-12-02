@@ -21,7 +21,8 @@ import {
   Loader2,
   History,
   Target,
-  Bot
+  Bot,
+  User
 } from 'lucide-react';
 
 export default function ResumeBuilderTab() {
@@ -42,7 +43,9 @@ export default function ResumeBuilderTab() {
     setIsHistoryOpen,
     isAtsModalOpen,
     setIsAtsModalOpen,
-    atsScoreResult
+    atsScoreResult,
+    profile,
+    setIsProfileOpen
   } = useApp();
 
   const [isExtractorOpen, setIsExtractorOpen] = useState(false);
@@ -70,7 +73,7 @@ export default function ResumeBuilderTab() {
   };
 
   return (
-    <div className="resume-tab-container" style={{ maxWidth: '1440px', margin: '0 auto', padding: '16px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+    <div className="resume-tab-container" style={{ width: '100%', maxWidth: '100%', margin: '0 auto', padding: '12px 20px', display: 'flex', flexDirection: 'column', gap: '12px', flex: 1 }}>
       
       {/* Top Engineering Controls Bar */}
       <div style={{
@@ -85,7 +88,38 @@ export default function ResumeBuilderTab() {
         gap: '12px'
       }} className="no-print">
         
-        {/* Left: Template Switcher */}
+        {/* Left: Active Profile Badge */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-muted)', fontSize: '12px' }}>
+            <User className="w-4 h-4 text-sky-400" />
+            <span style={{ fontWeight: 600 }}>Profile:</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsProfileOpen(true)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '5px 10px',
+              borderRadius: 'var(--radius-sm)',
+              background: 'rgba(30, 41, 59, 0.7)',
+              border: '1px solid var(--border-medium)',
+              color: '#f8fafc',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer'
+            }}
+            title="Click to switch or manage developer profiles"
+          >
+            <span style={{ maxWidth: '140px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {profile.label || profile.currentTitle || 'Profile'}
+            </span>
+            <span style={{ fontSize: '10px', color: '#38bdf8' }}>Change</span>
+          </button>
+        </div>
+
+        {/* Template Switcher */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-muted)', fontSize: '12px' }}>
             <Layout className="w-4 h-4 text-sky-400" />
@@ -333,10 +367,11 @@ export default function ResumeBuilderTab() {
       {/* Split-Screen Studio Layout */}
       <div className="resume-split-layout" style={{
         display: 'flex',
-        gap: '20px',
+        gap: '18px',
         alignItems: 'stretch',
-        height: 'calc(100vh - var(--header-height) - 110px)',
-        minHeight: '620px'
+        height: 'calc(100vh - var(--header-height) - 92px)',
+        minHeight: '640px',
+        width: '100%'
       }}>
         {/* Left Column: Form Editor Sidebar */}
         <EditorSidebar onOpenJournalExtractor={() => setIsExtractorOpen(true)} />
