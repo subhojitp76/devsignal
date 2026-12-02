@@ -3,20 +3,7 @@ import { parseProjectMeta } from '../../../utils/projectUtils';
 import { formatEducationDisplay } from '../../../utils/educationUtils';
 import { getProfileLinkInfo } from '../../../utils/linkUtils';
 import { DEFAULT_SECTION_ORDER } from '../../../constants/defaultData';
-
-// Safe inline formatter for markdown bold (**text**)
-function renderFormattedText(text) {
-  if (!text) return null;
-  if (typeof text !== 'string') return text;
-  if (!text.includes('**')) return text;
-  const parts = text.split(/(\*\*.*?\*\*)/g);
-  return parts.map((part, i) => {
-    if (part.startsWith('**') && part.endsWith('**')) {
-      return <strong key={i} style={{ fontWeight: 700 }}>{part.slice(2, -2)}</strong>;
-    }
-    return part;
-  });
-}
+import { renderFormattedText, resolveSectionTitle, normalizeDateRange } from '../../../utils/formatUtils';
 
 export default function CleanAtsTemplate({ resumeData, accentColor, density = 'standard' }) {
   const { 
@@ -27,8 +14,9 @@ export default function CleanAtsTemplate({ resumeData, accentColor, density = 's
     skillCategories = [], 
     education = [], 
     certifications = [],
+    customSections = [],
     bottomLayout = 'grid',
-    certificationsTitle,
+    educationPrimaryField = 'degree',
     sectionOrder
   } = resumeData;
 
@@ -60,7 +48,7 @@ export default function CleanAtsTemplate({ resumeData, accentColor, density = 's
     return /rank|gate|award|honored|publish|paper|patent|olympiad|scholar|competition|hackathon/i.test(text);
   });
   const defaultCertsTitle = hasAchievements ? 'CERTIFICATIONS & ACHIEVEMENTS' : 'CERTIFICATIONS';
-  const displayCertsTitle = (certificationsTitle?.trim() || defaultCertsTitle).toUpperCase();
+  const displayCertsTitle = resolveSectionTitle(resumeData, 'certifications', defaultCertsTitle).toUpperCase();
 
   // --- Section Renderers ---
   const renderSummary = () => {
@@ -77,10 +65,10 @@ export default function CleanAtsTemplate({ resumeData, accentColor, density = 's
           paddingBottom: '2px',
           marginBottom: '4px'
         }}>
-          PROFESSIONAL SUMMARY
+          {resolveSectionTitle(resumeData, 'summary', 'PROFESSIONAL SUMMARY').toUpperCase()}
         </h2>
-        <p style={{ margin: 0, color: '#1f2937', textAlign: 'justify' }}>
-          {summary}
+        <p style={{ margin: 0, color: '#1f2937', textAlign: 'left' }}>
+          {renderFormattedText(summary)}
         </p>
       </section>
     );
@@ -100,13 +88,13 @@ export default function CleanAtsTemplate({ resumeData, accentColor, density = 's
           paddingBottom: '2px',
           marginBottom: '4px'
         }}>
-          TECHNICAL SKILLS
+          {resolveSectionTitle(resumeData, 'skills', 'TECHNICAL SKILLS').toUpperCase()}
         </h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
           {skillCategories.map(cat => (
             <div key={cat.id} style={{ fontSize: '9pt' }}>
               <span style={{ fontWeight: 700 }}>{cat.category}: </span>
-              <span style={{ color: '#1f2937' }}>{cat.skills.join(', ')}</span>
+              <span style={{ color: '#1f2937' }}>{renderFormattedText(cat.skills.join(', '))}</span>
             </div>
           ))}
         </div>
@@ -128,26 +116,26 @@ export default function CleanAtsTemplate({ resumeData, accentColor, density = 's
           paddingBottom: '2px',
           marginBottom: '6px'
         }}>
-          PROFESSIONAL EXPERIENCE
+          {resolveSectionTitle(resumeData, 'experience', 'PROFESSIONAL EXPERIENCE').toUpperCase()}
         </h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: s.entryGap }}>
           {experience.map(exp => (
             <div key={exp.id} className="resume-entry">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                 <div>
-                  <span style={{ fontWeight: 700, fontSize: '9.5pt' }}>{exp.company}</span>
+                  <span style={{ fontWeight: 700, fontSize: '9.5pt' }}>{renderFormattedText(exp.company)}</span>
                   <span style={{ margin: '0 4px' }}>—</span>
-                  <span style={{ fontStyle: 'italic', fontWeight: 600 }}>{exp.role}</span>
+                  <span style={{ fontStyle: 'italic', fontWeight: 600 }}>{renderFormattedText(exp.role)}</span>
                 </div>
-                <div style={{ fontSize: '8.5pt', fontWeight: 600, color: '#4b5563' }}>
-                  {exp.startDate} – {exp.endDate || 'Present'} {exp.location ? `| ${exp.location}` : ''}
+                <div style={{ fontSize: '8.5pt', fontWeight: 600, color: '#4b5563', whiteSpace: 'nowrap' }}>
+                  {normalizeDateRange(exp.startDate, exp.endDate || 'Present')} {exp.location ? `| ${exp.location}` : ''}
                 </div>
               </div>
 
               <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
                 {exp.bullets.map((b, bIdx) => (
                   <li key={bIdx} style={{ marginBottom: s.bulletMarginBottom, color: '#1f2937', lineHeight: s.bulletLineHeight }}>
-                    {b}
+                    {renderFormattedText(b)}
                   </li>
                 ))}
               </ul>
@@ -172,7 +160,7 @@ export default function CleanAtsTemplate({ resumeData, accentColor, density = 's
           paddingBottom: '2px',
           marginBottom: '6px'
         }}>
-          KEY TECHNICAL PROJECTS
+          {resolveSectionTitle(resumeData, 'projects', 'KEY TECHNICAL PROJECTS').toUpperCase()}
         </h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: s.projectGap }}>
           {projects.map(proj => {
@@ -182,7 +170,7 @@ export default function CleanAtsTemplate({ resumeData, accentColor, density = 's
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: '4px' }}>
                   <div style={{ display: 'inline-flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '6px' }}>
                     <span style={{ fontWeight: 700, fontSize: '9.5pt' }}>
-                      {meta.title}
+                      {renderFormattedText(meta.title)}
                     </span>
                     {meta.linkInfo && (
                       <a
@@ -200,7 +188,7 @@ export default function CleanAtsTemplate({ resumeData, accentColor, density = 's
                         }}
                         title={`Open ${meta.linkInfo.href}`}
                       >
-                        <span>[{meta.linkInfo.label} ↗]</span>
+                        <span>[{meta.linkInfo.label}]</span>
                       </a>
                     )}
                   </div>
@@ -218,12 +206,15 @@ export default function CleanAtsTemplate({ resumeData, accentColor, density = 's
                         {meta.subtitleOrAffiliation} {meta.techStack && '•'}
                       </span>
                     )}
-                    {meta.techStack && (
-                      <span>
-                        <strong style={{ fontWeight: 600, color: '#1f2937' }}>Technologies: </strong>
-                        <span style={{ fontStyle: 'italic' }}>{meta.techStack}</span>
-                      </span>
-                    )}
+                    {meta.techStack && (() => {
+                      const techLabel = proj.techLabel !== undefined ? proj.techLabel.trim() : 'Technologies:';
+                      return (
+                        <span>
+                          {techLabel && <strong style={{ fontWeight: 600, color: '#1f2937' }}>{techLabel} </strong>}
+                          <span style={{ fontStyle: 'italic' }}>{renderFormattedText(meta.techStack)}</span>
+                        </span>
+                      );
+                    })()}
                   </div>
                 )}
 
@@ -256,19 +247,20 @@ export default function CleanAtsTemplate({ resumeData, accentColor, density = 's
           paddingBottom: '2px',
           marginBottom: '6px'
         }}>
-          EDUCATION
+          {resolveSectionTitle(resumeData, 'education', 'EDUCATION').toUpperCase()}
         </h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: isCompact ? '4px' : '6px' }}>
           {education.map(edu => {
-            const dateStr = edu.endDate 
-              ? `${edu.startDate ? `${edu.startDate} – ` : ''}${edu.endDate}`
-              : (edu.startDate || '');
+            const dateStr = normalizeDateRange(edu.startDate, edu.endDate);
+            const isInstitutionPrimary = educationPrimaryField === 'institution';
+            const primaryText = isInstitutionPrimary ? edu.institution : edu.degree;
+            const secondaryText = isInstitutionPrimary ? edu.degree : edu.institution;
 
             return (
               <div key={edu.id} style={{ fontSize: isCompact ? '8.5pt' : '9pt' }}>
-                <div style={{ fontWeight: 700, color: '#111827' }}>{edu.degree}</div>
+                <div style={{ fontWeight: 700, color: '#111827' }}>{renderFormattedText(primaryText)}</div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4b5563', fontSize: isCompact ? '8pt' : '8.5pt' }}>
-                  <span>{edu.institution}</span>
+                  <span>{renderFormattedText(secondaryText)}</span>
                   {dateStr && <span>{dateStr}</span>}
                 </div>
                 {(() => {
@@ -341,6 +333,84 @@ export default function CleanAtsTemplate({ resumeData, accentColor, density = 's
     );
   };
 
+  const renderCustomSection = (secId) => {
+    const custom = (customSections || []).find(cs => cs.id === secId);
+    if (!custom) return null;
+    const title = resolveSectionTitle(resumeData, secId, custom.title || 'Custom Section').toUpperCase();
+    const items = Array.isArray(custom.items) ? custom.items : [];
+    const hasContent = custom.layout === 'paragraph' || custom.layout === 'tags'
+      ? Boolean(custom.content && custom.content.trim())
+      : items.length > 0;
+    if (!hasContent) return null;
+
+    return (
+      <section key={secId} className="resume-section" style={{ marginBottom: s.sectionMarginBottom }}>
+        <h2 style={{
+          fontSize: '10pt',
+          fontWeight: 800,
+          textTransform: 'uppercase',
+          letterSpacing: '1px',
+          color: '#111827',
+          borderBottom: '1px solid #d1d5db',
+          paddingBottom: '2px',
+          marginBottom: '6px'
+        }}>
+          {title}
+        </h2>
+        {custom.layout === 'paragraph' && (
+          <p style={{ margin: 0, color: '#1f2937', textAlign: 'justify' }}>
+            {renderFormattedText(custom.content)}
+          </p>
+        )}
+        {custom.layout === 'tags' && (
+          <div style={{ fontSize: '9pt', color: '#1f2937' }}>
+            {custom.content.split(',').map(t => t.trim()).filter(Boolean).join(', ')}
+          </div>
+        )}
+        {(!custom.layout || custom.layout === 'list') && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: s.projectGap }}>
+            {items.map(item => (
+              <div key={item.id} className="resume-entry">
+                {(item.title || item.subtitle || item.date) && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                    <div>
+                      {item.title && <span style={{ fontWeight: 700, fontSize: '9.5pt' }}>{item.title}</span>}
+                      {item.subtitle && (
+                        <>
+                          {item.title && <span style={{ margin: '0 4px' }}>—</span>}
+                          <span style={{ fontStyle: 'italic', fontWeight: 600 }}>{item.subtitle}</span>
+                        </>
+                      )}
+                    </div>
+                    {item.date && (
+                      <div style={{ fontSize: '8.5pt', fontWeight: 600, color: '#4b5563' }}>
+                        {item.date}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {item.description && (
+                  <p style={{ margin: '1px 0 0 0', color: '#1f2937' }}>
+                    {renderFormattedText(item.description)}
+                  </p>
+                )}
+                {Array.isArray(item.bullets) && item.bullets.length > 0 && (
+                  <ul style={{ margin: '3px 0 0 16px', padding: 0 }}>
+                    {item.bullets.map((b, bIdx) => (
+                      <li key={bIdx} style={{ marginBottom: s.bulletMarginBottom, color: '#1f2937', lineHeight: s.bulletLineHeight }}>
+                        {renderFormattedText(b)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  };
+
   // --- Dynamic Section Ordering Loop ---
   const renderOrderedSections = () => {
     const renderedSections = [];
@@ -388,6 +458,9 @@ export default function CleanAtsTemplate({ resumeData, accentColor, density = 's
         } else if (sec === 'certifications') {
           const el = renderCertifications(false);
           if (el) renderedSections.push(el);
+        } else {
+          const el = renderCustomSection(sec);
+          if (el) renderedSections.push(el);
         }
         handled.add(sec);
       }
@@ -416,7 +489,7 @@ export default function CleanAtsTemplate({ resumeData, accentColor, density = 's
           {personalInfo.fullName}
         </h1>
         <div style={{ fontSize: '10.5pt', fontWeight: 600, color: '#374151', margin: '2px 0 4px 0' }}>
-          {personalInfo.title}
+          {renderFormattedText(personalInfo.title)}
         </div>
         {(() => {
           const githubInfo = getProfileLinkInfo(personalInfo.github, 'github');

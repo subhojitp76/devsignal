@@ -3,6 +3,7 @@ import { parseProjectMeta } from '../../../utils/projectUtils';
 import { formatEducationDisplay } from '../../../utils/educationUtils';
 import { getProfileLinkInfo } from '../../../utils/linkUtils';
 import { DEFAULT_SECTION_ORDER } from '../../../constants/defaultData';
+import { renderFormattedText, resolveSectionTitle, normalizeDateRange } from '../../../utils/formatUtils';
 
 export default function TerminalSystemsTemplate({ resumeData, accentColor, density = 'standard' }) {
   const { 
@@ -13,8 +14,9 @@ export default function TerminalSystemsTemplate({ resumeData, accentColor, densi
     skillCategories = [], 
     education = [], 
     certifications = [],
+    customSections = [],
     bottomLayout = 'grid',
-    certificationsTitle,
+    educationPrimaryField = 'degree',
     sectionOrder
   } = resumeData;
 
@@ -22,23 +24,15 @@ export default function TerminalSystemsTemplate({ resumeData, accentColor, densi
   const isRelaxed = density === 'relaxed';
 
   const s = {
-    fontSize: isCompact ? '8.4pt' : isRelaxed ? '9.6pt' : '8.9pt',
-    lineHeight: isCompact ? 1.24 : isRelaxed ? 1.44 : 1.3,
-    headerMarginBottom: isCompact ? '6px' : isRelaxed ? '16px' : '9px',
-    headerPaddingBottom: isCompact ? '4px' : isRelaxed ? '10px' : '6px',
-    nameSize: isCompact ? '17.5pt' : isRelaxed ? '22pt' : '19.5pt',
-    titleSize: isCompact ? '8.8pt' : isRelaxed ? '10.5pt' : '9.5pt',
-    sectionMarginBottom: isCompact ? '4.5px' : isRelaxed ? '12px' : '6.5px',
-    sectionHeaderMarginBottom: isCompact ? '2px' : isRelaxed ? '5px' : '3px',
-    sectionTitleSize: isCompact ? '8.6pt' : isRelaxed ? '10pt' : '9.2pt',
-    experienceGap: isCompact ? '4px' : isRelaxed ? '10px' : '5.5px',
-    projectGap: isCompact ? '3px' : isRelaxed ? '9px' : '4.5px',
+    fontSize: isCompact ? '8pt' : isRelaxed ? '9pt' : '8.25pt',
+    lineHeight: isCompact ? 1.24 : isRelaxed ? 1.4 : 1.28,
+    headerMarginBottom: isCompact ? '7px' : isRelaxed ? '14px' : '8.5px',
+    headerPaddingBottom: isCompact ? '5px' : isRelaxed ? '12px' : '7px',
+    sectionMarginBottom: isCompact ? '5px' : isRelaxed ? '12px' : '7px',
+    entryGap: isCompact ? '4.5px' : isRelaxed ? '10px' : '6px',
+    projectGap: isCompact ? '3.5px' : isRelaxed ? '9px' : '5px',
     bulletMarginBottom: isCompact ? '1px' : isRelaxed ? '2.5px' : '1.2px',
-    bulletLineHeight: isCompact ? 1.2 : isRelaxed ? 1.34 : 1.24,
-    skillsGap: isCompact ? '1px' : isRelaxed ? '3.5px' : '1.8px',
-    eduGap: isCompact ? '4px' : isRelaxed ? '9px' : '6.5px',
-    certGap: isCompact ? '3px' : isRelaxed ? '7px' : '4.5px',
-    certLineHeight: isCompact ? 1.22 : isRelaxed ? 1.36 : 1.28
+    bulletLineHeight: isCompact ? 1.2 : isRelaxed ? 1.34 : 1.24
   };
 
   const effectiveSectionOrder = (sectionOrder && sectionOrder.length > 0)
@@ -53,30 +47,24 @@ export default function TerminalSystemsTemplate({ resumeData, accentColor, densi
     const text = typeof c === 'string' ? c : (c.title || '');
     return /rank|gate|award|honored|publish|paper|patent|olympiad|scholar|competition|hackathon/i.test(text);
   });
-  const defaultCertsTitle = hasAchievements ? 'CERTIFICATIONS_AND_ACHIEVEMENTS' : 'CERTIFICATIONS';
-  const displayCertsTitle = certificationsTitle?.trim() 
-    ? certificationsTitle.trim().toUpperCase().replace(/[\s&]+/g, '_')
-    : defaultCertsTitle;
+  const defaultCertsTitle = hasAchievements ? 'CERTIFICATIONS_&_ACHIEVEMENTS' : 'CERTIFICATIONS';
+  const displayCertsTitle = resolveSectionTitle(resumeData, 'certifications', defaultCertsTitle).toUpperCase().replace(/\s+/g, '_');
+
+  const formatTerminalHeading = (secKey, fallback) => {
+    return resolveSectionTitle(resumeData, secKey, fallback).toUpperCase().replace(/\s+/g, '_');
+  };
 
   // --- Section Renderers ---
   const renderSummary = () => {
     if (!summary) return null;
     return (
       <section key="summary" className="resume-section" style={{ marginBottom: s.sectionMarginBottom }}>
-        <div style={{
-          fontSize: s.sectionTitleSize,
-          fontWeight: 700,
-          color: accentColor,
-          marginBottom: s.sectionHeaderMarginBottom,
-          borderBottom: `1px solid ${accentColor}40`,
-          paddingBottom: '2px',
-          letterSpacing: '0.4px'
-        }}>
-          # [SYSTEM_PROFILE]
+        <div style={{ color: accentColor, fontWeight: 700, fontSize: '9pt', marginBottom: '3px' }}>
+          # [{formatTerminalHeading('summary', 'SYSTEM_PROFILE')}]
         </div>
-        <div style={{ color: '#334155', textAlign: 'justify', lineHeight: s.lineHeight }}>
-          {summary}
-        </div>
+        <p style={{ margin: 0, color: '#334155', textAlign: 'left', lineHeight: 1.35 }}>
+          {renderFormattedText(summary)}
+        </p>
       </section>
     );
   };
@@ -85,25 +73,25 @@ export default function TerminalSystemsTemplate({ resumeData, accentColor, densi
     if (!skillCategories || skillCategories.length === 0) return null;
     return (
       <section key="skills" className="resume-section" style={{ marginBottom: s.sectionMarginBottom }}>
-        <div style={{
-          fontSize: s.sectionTitleSize,
-          fontWeight: 700,
-          color: accentColor,
-          marginBottom: s.sectionHeaderMarginBottom,
-          borderBottom: `1px solid ${accentColor}40`,
-          paddingBottom: '2px',
-          letterSpacing: '0.4px'
-        }}>
-          # [TECHNICAL_CAPABILITIES]
+        <div style={{ color: accentColor, fontWeight: 700, fontSize: '9pt', marginBottom: '4px' }}>
+          # [{formatTerminalHeading('skills', 'TECHNICAL_CAPABILITIES')}]
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: s.skillsGap }}>
+        <div style={{
+          background: '#f8fafc',
+          border: '1px solid #e2e8f0',
+          borderRadius: '4px',
+          padding: '6px 10px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '3px'
+        }}>
           {skillCategories.map(cat => (
-            <div key={cat.id} style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-              <span style={{ fontWeight: 700, color: '#0f172a', minWidth: isCompact ? '120px' : '135px', flexShrink: 0 }}>
-                $ {cat.category}:
+            <div key={cat.id} style={{ display: 'flex' }}>
+              <span style={{ fontWeight: 700, width: '150px', flexShrink: 0, color: '#0f172a' }}>
+                {cat.category}:
               </span>
-              <span style={{ color: '#334155' }}>
-                {Array.isArray(cat.skills) ? cat.skills.join(', ') : cat.skills}
+              <span style={{ color: '#475569' }}>
+                {renderFormattedText(cat.skills.join(' | '))}
               </span>
             </div>
           ))}
@@ -116,43 +104,33 @@ export default function TerminalSystemsTemplate({ resumeData, accentColor, densi
     if (!experience || experience.length === 0) return null;
     return (
       <section key="experience" className="resume-section" style={{ marginBottom: s.sectionMarginBottom }}>
-        <div style={{
-          fontSize: s.sectionTitleSize,
-          fontWeight: 700,
-          color: accentColor,
-          marginBottom: s.sectionHeaderMarginBottom,
-          borderBottom: `1px solid ${accentColor}40`,
-          paddingBottom: '2px',
-          letterSpacing: '0.4px'
-        }}>
-          # [PRODUCTION_EXPERIENCE]
+        <div style={{ color: accentColor, fontWeight: 700, fontSize: '9pt', marginBottom: '6px' }}>
+          # [{formatTerminalHeading('experience', 'PRODUCTION_WORK_EXPERIENCE')}]
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: s.experienceGap }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: s.entryGap }}>
           {experience.map(exp => (
             <div key={exp.id} className="resume-entry">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: '4px' }}>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-                  <span style={{ fontWeight: 700, fontSize: '9pt', color: '#0f172a' }}>
-                    &gt; {exp.role}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                <div>
+                  <span style={{ fontWeight: 700, fontSize: '9.5pt', color: '#0f172a' }}>
+                    {renderFormattedText(exp.role)}
                   </span>
-                  <span style={{ color: accentColor, fontWeight: 600 }}>
-                    @{exp.company}
+                  <span style={{ color: accentColor, fontWeight: 600, marginLeft: '6px' }}>
+                    @{renderFormattedText(exp.company)}
                   </span>
                 </div>
-                <div style={{ fontSize: '7.8pt', color: '#64748b', fontWeight: 500 }}>
-                  [{exp.startDate} - {exp.current ? 'PRESENT' : exp.endDate}] {exp.location && `// ${exp.location}`}
+                <div style={{ fontSize: '8pt', color: '#64748b', whiteSpace: 'nowrap' }}>
+                  [{normalizeDateRange(exp.startDate, exp.endDate || 'NOW')}]
                 </div>
               </div>
 
-              {exp.bullets && exp.bullets.length > 0 && (
-                <ul style={{ margin: '2px 0 0 0', paddingLeft: '14px', color: '#334155' }}>
-                  {exp.bullets.map((bullet, idx) => (
-                    <li key={idx} style={{ marginBottom: s.bulletMarginBottom, lineHeight: s.bulletLineHeight }}>
-                      {bullet}
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <ul style={{ margin: '3px 0 0 14px', padding: 0, color: '#334155' }}>
+                {exp.bullets.map((b, bIdx) => (
+                  <li key={bIdx} style={{ marginBottom: s.bulletMarginBottom, lineHeight: s.bulletLineHeight }}>
+                    {renderFormattedText(b)}
+                  </li>
+                ))}
+              </ul>
             </div>
           ))}
         </div>
@@ -164,16 +142,8 @@ export default function TerminalSystemsTemplate({ resumeData, accentColor, densi
     if (!projects || projects.length === 0) return null;
     return (
       <section key="projects" className="resume-section" style={{ marginBottom: s.sectionMarginBottom }}>
-        <div style={{
-          fontSize: s.sectionTitleSize,
-          fontWeight: 700,
-          color: accentColor,
-          marginBottom: s.sectionHeaderMarginBottom,
-          borderBottom: `1px solid ${accentColor}40`,
-          paddingBottom: '2px',
-          letterSpacing: '0.4px'
-        }}>
-          # [FEATURED_PROJECTS]
+        <div style={{ color: accentColor, fontWeight: 700, fontSize: '9pt', marginBottom: '6px' }}>
+          # [{formatTerminalHeading('projects', 'OPEN_SOURCE_&_SYSTEMS_PROJECTS')}]
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: s.projectGap }}>
           {projects.map(proj => {
@@ -183,7 +153,7 @@ export default function TerminalSystemsTemplate({ resumeData, accentColor, densi
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: '4px' }}>
                   <div style={{ display: 'inline-flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '6px' }}>
                     <span style={{ fontWeight: 700, fontSize: '9pt', color: '#0f172a' }}>
-                      &gt; {meta.title}
+                      &gt; {renderFormattedText(meta.title)}
                     </span>
                     {meta.linkInfo && (
                       <a
@@ -198,219 +168,284 @@ export default function TerminalSystemsTemplate({ resumeData, accentColor, densi
                         }}
                         title={`Open ${meta.linkInfo.href}`}
                       >
-                        [git:{meta.linkInfo.label.toLowerCase()} ↗]
+                        [git:{meta.linkInfo.label.toLowerCase()}]
                       </a>
                     )}
                   </div>
                   {meta.date && (
-                    <div style={{ fontSize: '7.8pt', color: '#64748b', fontWeight: 500 }}>
-                      [{meta.date}]
+                    <div style={{ fontSize: '7.5pt', color: '#64748b', whiteSpace: 'nowrap' }}>
+                      {meta.date}
                     </div>
                   )}
                 </div>
 
-                {meta.techStack && (
-                  <div style={{ fontSize: '7.5pt', color: '#64748b', margin: '0.5px 0 1px 0' }}>
-                    $ stack: [{meta.techStack}]
+                {(meta.techStack || meta.subtitleOrAffiliation) && (
+                  <div style={{ fontSize: '7.5pt', color: '#64748b', marginTop: '1px', marginBottom: '1.5px' }}>
+                    {meta.subtitleOrAffiliation && (
+                      <span style={{ color: '#475569', marginRight: '6px' }}>
+                        // {meta.subtitleOrAffiliation}
+                      </span>
+                    )}
+                    {meta.techStack && (() => {
+                      const techLabel = proj.techLabel !== undefined ? proj.techLabel.trim() : 'stack:';
+                      return (
+                        <span>[{techLabel ? `${techLabel} ` : ''}{renderFormattedText(meta.techStack)}]</span>
+                      );
+                    })()}
                   </div>
                 )}
 
-                {meta.bullets && meta.bullets.length > 0 && (
-                  <ul style={{ margin: '1.5px 0 0 0', paddingLeft: '14px', color: '#334155' }}>
-                    {meta.bullets.map((bullet, idx) => (
-                      <li key={idx} style={{ marginBottom: s.bulletMarginBottom, lineHeight: s.bulletLineHeight }}>
-                        {bullet}
+                <ul style={{ margin: '2px 0 0 14px', padding: 0, color: '#334155' }}>
+                  {meta.bullets.map((b, bIdx) => (
+                    <li key={bIdx} style={{ marginBottom: s.bulletMarginBottom, lineHeight: s.bulletLineHeight }}>
+                      {renderFormattedText(b)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  };
+
+  const renderEducation = (isGrid = false) => {
+    if (!hasEducation) return null;
+    return (
+      <section key="education" className="resume-section" style={{ marginBottom: isGrid ? 0 : s.sectionMarginBottom }}>
+        <div style={{ color: accentColor, fontWeight: 700, fontSize: '8.5pt', marginBottom: '4px' }}>
+          # [{formatTerminalHeading('education', 'ACADEMIC_CREDENTIALS')}]
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: isCompact ? '4px' : '6px' }}>
+          {education.map(edu => {
+            const dateStr = normalizeDateRange(edu.startDate, edu.endDate);
+            const isInstitutionPrimary = educationPrimaryField === 'institution';
+            const primaryText = isInstitutionPrimary ? edu.institution : edu.degree;
+            const secondaryText = isInstitutionPrimary ? edu.degree : edu.institution;
+            return (
+              <div key={edu.id} style={{ fontSize: '8pt', color: '#334155' }}>
+                <div style={{ fontWeight: 700, color: '#0f172a' }}>{renderFormattedText(primaryText)}</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b' }}>
+                  <span>{renderFormattedText(secondaryText)}</span>
+                  {dateStr && <span>[{dateStr}]</span>}
+                </div>
+                {(() => {
+                  const { gradeBadge, honorsBadge } = formatEducationDisplay(edu);
+                  const metaLine = [gradeBadge, honorsBadge].filter(Boolean).join(' | ');
+                  if (!metaLine) return null;
+                  return (
+                    <div style={{ color: accentColor, fontSize: '7.5pt', marginTop: '1px' }}>
+                      &gt; {metaLine}
+                    </div>
+                  );
+                })()}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  };
+
+  const renderCertifications = (isGrid = false) => {
+    if (!hasCertifications) return null;
+    return (
+      <section key="certifications" className="resume-section" style={{ marginBottom: isGrid ? 0 : s.sectionMarginBottom }}>
+        <div style={{ color: accentColor, fontWeight: 700, fontSize: '8.5pt', marginBottom: '4px' }}>
+          # [{displayCertsTitle}]
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: isCompact ? '3px' : '4.5px' }}>
+          {certifications.map(c => {
+            const title = typeof c === 'string' ? c : (c.title || '');
+            const issuer = typeof c === 'string' ? '' : (c.issuer || '');
+            const date = typeof c === 'string' ? '' : (c.date || '');
+            const key = typeof c === 'object' && c.id ? c.id : title;
+
+            const isAchievementSentence = !issuer && (
+              title.length > 40 || 
+              /^(achieved|published|honored|awarded|secured|cleared|ranked|won|developed|presented|authored)/i.test(title)
+            );
+
+            return (
+              <div key={key} style={{ fontSize: isCompact ? '7.5pt' : '8pt', color: '#334155', display: 'flex', alignItems: 'baseline', gap: '5px', lineHeight: 1.25 }}>
+                <span style={{ color: accentColor, fontWeight: 700 }}>&gt;</span>
+                <div>
+                  {isAchievementSentence ? (
+                    <span>{renderFormattedText(title)}</span>
+                  ) : (
+                    <span>
+                      <span style={{ fontWeight: 600, color: '#0f172a' }}>{title}</span>
+                      {issuer && <span style={{ color: '#64748b' }}> ({issuer})</span>}
+                      {date && <span style={{ color: '#64748b' }}> • {date}</span>}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  };
+
+  const renderCustomSection = (secId) => {
+    const custom = (customSections || []).find(cs => cs.id === secId);
+    if (!custom) return null;
+    const title = formatTerminalHeading(secId, custom.title || 'CUSTOM_SECTION');
+    const items = Array.isArray(custom.items) ? custom.items : [];
+    const hasContent = custom.layout === 'paragraph' || custom.layout === 'tags'
+      ? Boolean(custom.content && custom.content.trim())
+      : items.length > 0;
+    if (!hasContent) return null;
+
+    return (
+      <section key={secId} className="resume-section" style={{ marginBottom: s.sectionMarginBottom }}>
+        <div style={{ color: accentColor, fontWeight: 700, fontSize: '9pt', marginBottom: '4px' }}>
+          # [{title}]
+        </div>
+        {custom.layout === 'paragraph' && (
+          <p style={{ margin: 0, color: '#334155', textAlign: 'justify', lineHeight: 1.35 }}>
+            {renderFormattedText(custom.content)}
+          </p>
+        )}
+        {custom.layout === 'tags' && (
+          <div style={{ color: '#475569', fontSize: '8pt' }}>
+            {custom.content.split(',').map(t => t.trim()).filter(Boolean).join(' | ')}
+          </div>
+        )}
+        {(!custom.layout || custom.layout === 'list') && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: s.projectGap }}>
+            {items.map(item => (
+              <div key={item.id} className="resume-entry">
+                {(item.title || item.subtitle || item.date) && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                    <div>
+                      {item.title && (
+                        <span style={{ fontWeight: 700, fontSize: '9pt', color: '#0f172a' }}>
+                          &gt; {item.title}
+                        </span>
+                      )}
+                      {item.subtitle && (
+                        <span style={{ color: accentColor, fontWeight: 600, marginLeft: '6px' }}>
+                          @{item.subtitle}
+                        </span>
+                      )}
+                    </div>
+                    {item.date && (
+                      <div style={{ fontSize: '7.5pt', color: '#64748b' }}>[{item.date}]</div>
+                    )}
+                  </div>
+                )}
+                {item.description && (
+                  <p style={{ margin: '1px 0 0 0', color: '#334155' }}>
+                    {renderFormattedText(item.description)}
+                  </p>
+                )}
+                {Array.isArray(item.bullets) && item.bullets.length > 0 && (
+                  <ul style={{ margin: '2px 0 0 14px', padding: 0, color: '#334155' }}>
+                    {item.bullets.map((b, bIdx) => (
+                      <li key={bIdx} style={{ marginBottom: s.bulletMarginBottom, lineHeight: s.bulletLineHeight }}>
+                        {renderFormattedText(b)}
                       </li>
                     ))}
                   </ul>
                 )}
               </div>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
     );
   };
 
-  const renderEducation = () => {
-    if (!hasEducation) return null;
-    return (
-      <section key="education" className="resume-section" style={{ marginBottom: s.sectionMarginBottom }}>
-        <div style={{
-          fontSize: s.sectionTitleSize,
-          fontWeight: 700,
-          color: accentColor,
-          marginBottom: s.sectionHeaderMarginBottom,
-          borderBottom: `1px solid ${accentColor}40`,
-          paddingBottom: '2px',
-          letterSpacing: '0.4px'
-        }}>
-          # [ACADEMIC_CREDENTIALS]
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: s.eduGap }}>
-          {education.map(edu => {
-            const formatted = formatEducationDisplay(edu);
-            return (
-              <div key={edu.id} className="resume-entry">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: '4px' }}>
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-                    <span style={{ fontWeight: 700, fontSize: '8.8pt', color: '#0f172a' }}>
-                      &gt; {formatted.degreeLine}
-                    </span>
-                    <span style={{ color: accentColor, fontWeight: 600 }}>
-                      @{formatted.institutionLine}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: '7.8pt', color: '#64748b' }}>
-                    {formatted.rightMetaLine}
-                  </div>
-                </div>
-                {formatted.highlightsLine && (
-                  <div style={{ fontSize: '7.8pt', color: '#64748b', marginTop: '1px' }}>
-                    {formatted.highlightsLine}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-    );
-  };
+  // --- Dynamic Section Ordering Loop ---
+  const renderOrderedSections = () => {
+    const renderedSections = [];
+    const handled = new Set();
 
-  const renderCertifications = () => {
-    if (!hasCertifications) return null;
-    return (
-      <section key="certifications" className="resume-section" style={{ marginBottom: s.sectionMarginBottom }}>
-        <div style={{
-          fontSize: s.sectionTitleSize,
-          fontWeight: 700,
-          color: accentColor,
-          marginBottom: s.sectionHeaderMarginBottom,
-          borderBottom: `1px solid ${accentColor}40`,
-          paddingBottom: '2px',
-          letterSpacing: '0.4px'
-        }}>
-          # [{displayCertsTitle}]
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: s.certGap }}>
-          {certifications.map(cert => {
-            if (typeof cert === 'string') {
-              return (
-                <div key={cert} style={{ display: 'flex', alignItems: 'baseline', gap: '6px', color: '#334155' }}>
-                  <span style={{ color: accentColor }}>&gt;</span>
-                  <span>{cert}</span>
-                </div>
-              );
-            }
-            return (
-              <div key={cert.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: '4px' }}>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-                  <span style={{ color: accentColor }}>&gt;</span>
-                  <span style={{ fontWeight: 600, color: '#0f172a' }}>{cert.title}</span>
-                  {cert.issuer && <span style={{ color: '#64748b' }}>// {cert.issuer}</span>}
-                </div>
-                {cert.date && <div style={{ fontSize: '7.8pt', color: '#64748b' }}>[{cert.date}]</div>}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-    );
-  };
+    const eduIdx = effectiveSectionOrder.indexOf('education');
+    const certIdx = effectiveSectionOrder.indexOf('certifications');
+    const areAdjacent = hasEducation && hasCertifications && Math.abs(eduIdx - certIdx) === 1;
 
-  const renderBottomLayout = () => {
-    if (!hasEducation && !hasCertifications) return null;
+    for (let i = 0; i < effectiveSectionOrder.length; i++) {
+      const sec = effectiveSectionOrder[i];
+      if (handled.has(sec)) continue;
 
-    if (isStacked || !hasEducation || !hasCertifications) {
-      return (
-        <React.Fragment key="bottom_combined">
-          {hasEducation && renderEducation()}
-          {hasCertifications && renderCertifications()}
-        </React.Fragment>
-      );
+      if (areAdjacent && !isStacked && (sec === 'education' || sec === 'certifications')) {
+        const firstIsEdu = eduIdx < certIdx;
+        renderedSections.push(
+          <div key="edu-certs-grid" style={{ 
+            display: 'grid', 
+            gridTemplateColumns: '1fr 1fr', 
+            gap: '14px',
+            marginBottom: s.sectionMarginBottom
+          }}>
+            {firstIsEdu ? renderEducation(true) : renderCertifications(true)}
+            {firstIsEdu ? renderCertifications(true) : renderEducation(true)}
+          </div>
+        );
+        handled.add('education');
+        handled.add('certifications');
+      } else {
+        if (sec === 'summary') {
+          const el = renderSummary();
+          if (el) renderedSections.push(el);
+        } else if (sec === 'skills') {
+          const el = renderSkills();
+          if (el) renderedSections.push(el);
+        } else if (sec === 'experience') {
+          const el = renderExperience();
+          if (el) renderedSections.push(el);
+        } else if (sec === 'projects') {
+          const el = renderProjects();
+          if (el) renderedSections.push(el);
+        } else if (sec === 'education') {
+          const el = renderEducation(false);
+          if (el) renderedSections.push(el);
+        } else if (sec === 'certifications') {
+          const el = renderCertifications(false);
+          if (el) renderedSections.push(el);
+        } else {
+          const el = renderCustomSection(sec);
+          if (el) renderedSections.push(el);
+        }
+        handled.add(sec);
+      }
     }
 
-    return (
-      <div 
-        key="bottom_combined"
-        className="resume-section resume-bottom-grid"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: isCompact ? '12px' : '16px',
-          marginBottom: s.sectionMarginBottom,
-          pageBreakInside: 'avoid',
-          breakInside: 'avoid'
-        }}
-      >
-        <div>{renderEducation()}</div>
-        <div>{renderCertifications()}</div>
-      </div>
-    );
-  };
-
-  const renderOrderedSections = () => {
-    let bottomRendered = false;
-
-    return effectiveSectionOrder.map(secKey => {
-      switch (secKey) {
-        case 'summary':
-          return renderSummary();
-        case 'skills':
-          return renderSkills();
-        case 'experience':
-          return renderExperience();
-        case 'projects':
-          return renderProjects();
-        case 'education':
-        case 'certifications':
-          if (!bottomRendered) {
-            bottomRendered = true;
-            return renderBottomLayout();
-          }
-          return null;
-        default:
-          return null;
-      }
-    });
+    return renderedSections;
   };
 
   return (
     <div style={{
-      fontFamily: 'var(--font-mono)',
-      fontSize: s.fontSize,
+      fontFamily: "'Fira Code', 'JetBrains Mono', ui-monospace, monospace",
+      color: '#0f172a',
       lineHeight: s.lineHeight,
-      color: '#1e293b'
+      fontSize: s.fontSize
     }}>
-      {/* CLI Prompt Header */}
+      {/* Terminal Style Header */}
       <header style={{
-        marginBottom: s.headerMarginBottom,
+        borderBottom: `2px dashed ${accentColor}`,
         paddingBottom: s.headerPaddingBottom,
-        borderBottom: `2px solid ${accentColor}`
+        marginBottom: s.headerMarginBottom
       }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-              <span style={{ color: accentColor, fontWeight: 700, fontSize: '13pt' }}>$</span>
-              <h1 style={{
-                fontSize: s.nameSize,
-                fontWeight: 800,
-                color: '#0f172a',
-                margin: 0,
-                letterSpacing: '-0.4px',
-                lineHeight: 1.15
-              }}>
-                {personalInfo.fullName || 'ENGINEER_NAME'}
-              </h1>
+            <div style={{ fontSize: '10pt', color: accentColor, fontWeight: 700 }}>
+              $ whoami
             </div>
-            <div style={{
-              fontSize: s.titleSize,
-              fontWeight: 600,
-              color: accentColor,
-              marginTop: '1px'
+            <h1 style={{
+              fontSize: '20pt',
+              fontWeight: 800,
+              color: '#0f172a',
+              letterSpacing: '-0.5px',
+              margin: '2px 0'
             }}>
-              role: &quot;{personalInfo.title || 'Systems Engineer'}&quot;
+              {personalInfo.fullName || 'Software Engineer'}
+            </h1>
+            <div style={{ fontSize: '10pt', fontWeight: 600, color: '#334155' }}>
+              &gt; {renderFormattedText(personalInfo.title)}
             </div>
           </div>
 
@@ -423,7 +458,7 @@ export default function TerminalSystemsTemplate({ resumeData, accentColor, densi
               </div>
             )}
             {personalInfo.phone && <div>{personalInfo.phone}</div>}
-            {personalInfo.location && <div>{personalInfo.location}</div>}
+            <div>{personalInfo.location}</div>
             {(() => {
               const githubInfo = getProfileLinkInfo(personalInfo.github, 'github');
               const linkedinInfo = getProfileLinkInfo(personalInfo.linkedin, 'linkedin');

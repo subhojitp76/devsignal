@@ -3,20 +3,7 @@ import { parseProjectMeta } from '../../../utils/projectUtils';
 import { formatEducationDisplay } from '../../../utils/educationUtils';
 import { getProfileLinkInfo } from '../../../utils/linkUtils';
 import { DEFAULT_SECTION_ORDER } from '../../../constants/defaultData';
-
-// Safe inline formatter for markdown bold (**text**)
-function renderFormattedText(text) {
-  if (!text) return null;
-  if (typeof text !== 'string') return text;
-  if (!text.includes('**')) return text;
-  const parts = text.split(/(\*\*.*?\*\*)/g);
-  return parts.map((part, i) => {
-    if (part.startsWith('**') && part.endsWith('**')) {
-      return <strong key={i} style={{ fontWeight: 600, color: '#0f172a' }}>{part.slice(2, -2)}</strong>;
-    }
-    return part;
-  });
-}
+import { renderFormattedText, resolveSectionTitle, normalizeDateRange } from '../../../utils/formatUtils';
 
 export default function ModernTechTemplate({ resumeData, accentColor, density = 'standard' }) {
   const { 
@@ -27,8 +14,9 @@ export default function ModernTechTemplate({ resumeData, accentColor, density = 
     skillCategories = [], 
     education = [], 
     certifications = [],
+    customSections = [],
     bottomLayout = 'grid',
-    certificationsTitle,
+    educationPrimaryField = 'degree',
     sectionOrder
   } = resumeData;
 
@@ -69,7 +57,7 @@ export default function ModernTechTemplate({ resumeData, accentColor, density = 
     return /rank|gate|award|honored|publish|paper|patent|olympiad|scholar|competition|hackathon/i.test(text);
   });
   const defaultCertsTitle = hasAchievements ? 'Certifications & Achievements' : 'Certifications';
-  const displayCertsTitle = certificationsTitle?.trim() || defaultCertsTitle;
+  const displayCertsTitle = resolveSectionTitle(resumeData, 'certifications', defaultCertsTitle);
 
   // --- Section Renderers ---
   const renderSummary = () => {
@@ -84,10 +72,10 @@ export default function ModernTechTemplate({ resumeData, accentColor, density = 
           color: accentColor,
           marginBottom: '3px'
         }}>
-          Professional Summary
+          {resolveSectionTitle(resumeData, 'summary', 'Professional Summary')}
         </h2>
-        <p style={{ margin: 0, color: '#334155', textAlign: 'justify' }}>
-          {summary}
+        <p style={{ margin: 0, color: '#334155', textAlign: 'left' }}>
+          {renderFormattedText(summary, { boldColor: '#0f172a' })}
         </p>
       </section>
     );
@@ -107,7 +95,7 @@ export default function ModernTechTemplate({ resumeData, accentColor, density = 
           paddingBottom: '2px',
           marginBottom: s.sectionHeaderMarginBottom
         }}>
-          Technical Expertise
+          {resolveSectionTitle(resumeData, 'skills', 'Technical Expertise')}
         </h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: s.skillsGap }}>
           {skillCategories.map(cat => (
@@ -116,7 +104,7 @@ export default function ModernTechTemplate({ resumeData, accentColor, density = 
                 {cat.category}:
               </span>
               <span style={{ color: '#334155' }}>
-                {cat.skills.join(' • ')}
+                {renderFormattedText(cat.skills.join(' • '), { boldColor: '#0f172a' })}
               </span>
             </div>
           ))}
@@ -139,7 +127,7 @@ export default function ModernTechTemplate({ resumeData, accentColor, density = 
           paddingBottom: '2px',
           marginBottom: s.sectionHeaderMarginBottom
         }}>
-          Work Experience
+          {resolveSectionTitle(resumeData, 'experience', 'Work Experience')}
         </h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: s.experienceGap }}>
           {experience.map(exp => (
@@ -147,22 +135,22 @@ export default function ModernTechTemplate({ resumeData, accentColor, density = 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '1px' }}>
                 <div>
                   <span style={{ fontWeight: 700, fontSize: isCompact ? '9.5pt' : '10pt', color: '#0f172a' }}>
-                    {exp.role}
+                    {renderFormattedText(exp.role, { boldColor: '#0f172a' })}
                   </span>
                   <span style={{ color: '#64748b', margin: '0 5px' }}>|</span>
                   <span style={{ fontWeight: 600, color: accentColor }}>
-                    {exp.company}
+                    {renderFormattedText(exp.company)}
                   </span>
                 </div>
-                <div style={{ fontSize: isCompact ? '8pt' : '8.5pt', fontWeight: 600, color: '#64748b' }}>
-                  {exp.startDate} – {exp.endDate || 'Present'} {exp.location ? `• ${exp.location}` : ''}
+                <div style={{ fontSize: isCompact ? '8pt' : '8.5pt', fontWeight: 600, color: '#64748b', whiteSpace: 'nowrap' }}>
+                  {normalizeDateRange(exp.startDate, exp.endDate || 'Present')} {exp.location ? `• ${exp.location}` : ''}
                 </div>
               </div>
 
               <ul style={{ margin: isCompact ? '2px 0 0 14px' : '4px 0 0 16px', padding: 0, color: '#334155' }}>
                 {exp.bullets.map((bullet, bIdx) => (
                   <li key={bIdx} style={{ marginBottom: s.bulletMarginBottom, lineHeight: s.bulletLineHeight }}>
-                    {bullet}
+                    {renderFormattedText(bullet, { boldColor: '#0f172a' })}
                   </li>
                 ))}
               </ul>
@@ -187,7 +175,7 @@ export default function ModernTechTemplate({ resumeData, accentColor, density = 
           paddingBottom: '2px',
           marginBottom: s.sectionHeaderMarginBottom
         }}>
-          Featured Engineering Projects
+          {resolveSectionTitle(resumeData, 'projects', 'Featured Engineering Projects')}
         </h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: s.projectGap }}>
           {projects.map(proj => {
@@ -216,7 +204,7 @@ export default function ModernTechTemplate({ resumeData, accentColor, density = 
                       color: '#0f172a',
                       lineHeight: 1.25
                     }}>
-                      {meta.title}
+                      {renderFormattedText(meta.title, { boldColor: '#0f172a' })}
                     </span>
 
                     {meta.linkInfo && (
@@ -241,7 +229,7 @@ export default function ModernTechTemplate({ resumeData, accentColor, density = 
                         }}
                         title={`Open ${meta.linkInfo.href}`}
                       >
-                        <span style={{ opacity: 0.85 }}>[{meta.linkInfo.label} ↗]</span>
+                        <span style={{ opacity: 0.85 }}>[{meta.linkInfo.label}]</span>
                       </a>
                     )}
                   </div>
@@ -282,12 +270,15 @@ export default function ModernTechTemplate({ resumeData, accentColor, density = 
                       </span>
                     )}
 
-                    {meta.techStack && (
-                      <span style={{ display: 'inline-flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '3px' }}>
-                        <span style={{ fontWeight: 600, color: '#334155' }}>Technologies:</span>
-                        <span style={{ color: '#475569', fontStyle: 'italic' }}>{meta.techStack}</span>
-                      </span>
-                    )}
+                    {meta.techStack && (() => {
+                      const techLabel = proj.techLabel !== undefined ? proj.techLabel.trim() : 'Technologies:';
+                      return (
+                        <span style={{ display: 'inline-flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '3px' }}>
+                          {techLabel && <span style={{ fontWeight: 600, color: '#334155' }}>{techLabel}</span>}
+                          <span style={{ color: '#475569', fontStyle: 'italic' }}>{renderFormattedText(meta.techStack, { boldColor: '#0f172a' })}</span>
+                        </span>
+                      );
+                    })()}
                   </div>
                 )}
 
@@ -325,27 +316,28 @@ export default function ModernTechTemplate({ resumeData, accentColor, density = 
           paddingBottom: '2px',
           marginBottom: s.sectionHeaderMarginBottom
         }}>
-          Education
+          {resolveSectionTitle(resumeData, 'education', 'Education')}
         </h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: s.eduGap }}>
           {education.map(edu => {
-            const dateStr = edu.endDate 
-              ? `${edu.startDate ? `${edu.startDate} – ` : ''}${edu.endDate}`
-              : (edu.startDate || '');
+            const dateStr = normalizeDateRange(edu.startDate, edu.endDate);
+            const isInstitutionPrimary = educationPrimaryField === 'institution';
+            const primaryText = isInstitutionPrimary ? edu.institution : edu.degree;
+            const secondaryText = isInstitutionPrimary ? edu.degree : edu.institution;
 
             return (
               <div key={edu.id} style={{ display: 'flex', flexDirection: 'column' }}>
-                {/* Degree Title */}
+                {/* Primary Line (Degree or Institution) */}
                 <div style={{ 
                   fontWeight: 700, 
                   fontSize: isCompact ? '8.8pt' : '9.2pt', 
                   color: '#0f172a',
                   lineHeight: 1.25
                 }}>
-                  {edu.degree}
+                  {renderFormattedText(primaryText, { boldColor: '#0f172a' })}
                 </div>
 
-                {/* Institution & Dates */}
+                {/* Secondary Line & Dates */}
                 <div style={{ 
                   display: 'flex', 
                   justifyContent: 'space-between', 
@@ -356,10 +348,10 @@ export default function ModernTechTemplate({ resumeData, accentColor, density = 
                   marginTop: '1.5px'
                 }}>
                   <span style={{ fontWeight: 600, color: '#334155' }}>
-                    {edu.institution}
+                    {renderFormattedText(secondaryText, { boldColor: '#0f172a' })}
                   </span>
                   {dateStr && (
-                    <span style={{ fontSize: isCompact ? '7.5pt' : '8pt', color: '#64748b', fontWeight: 500 }}>
+                    <span style={{ fontSize: isCompact ? '7.5pt' : '8pt', color: '#64748b', fontWeight: 500, whiteSpace: 'nowrap' }}>
                       {dateStr}
                     </span>
                   )}
@@ -473,6 +465,88 @@ export default function ModernTechTemplate({ resumeData, accentColor, density = 
     );
   };
 
+  const renderCustomSection = (secId) => {
+    const custom = (customSections || []).find(cs => cs.id === secId);
+    if (!custom) return null;
+    const title = resolveSectionTitle(resumeData, secId, custom.title || 'Custom Section');
+    const items = Array.isArray(custom.items) ? custom.items : [];
+    const hasContent = custom.layout === 'paragraph' || custom.layout === 'tags'
+      ? Boolean(custom.content && custom.content.trim())
+      : items.length > 0;
+    if (!hasContent) return null;
+
+    return (
+      <section key={secId} className="resume-section" style={{ marginBottom: s.sectionMarginBottom }}>
+        <h2 style={{
+          fontSize: s.sectionTitleSize,
+          fontWeight: 700,
+          textTransform: 'uppercase',
+          letterSpacing: '0.8px',
+          color: accentColor,
+          borderBottom: '1px solid #e2e8f0',
+          paddingBottom: '2px',
+          marginBottom: s.sectionHeaderMarginBottom
+        }}>
+          {title}
+        </h2>
+        {custom.layout === 'paragraph' && (
+          <p style={{ margin: 0, color: '#334155', textAlign: 'justify' }}>
+            {renderFormattedText(custom.content, { boldColor: '#0f172a' })}
+          </p>
+        )}
+        {custom.layout === 'tags' && (
+          <div style={{ color: '#334155', fontSize: isCompact ? '8.5pt' : '9pt' }}>
+            {renderFormattedText(custom.content.split(',').map(t => t.trim()).filter(Boolean).join(' • '), { boldColor: '#0f172a' })}
+          </div>
+        )}
+        {(!custom.layout || custom.layout === 'list') && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: s.projectGap }}>
+            {items.map(item => (
+              <div key={item.id} className="resume-entry">
+                {(item.title || item.subtitle || item.date) && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '1px' }}>
+                    <div>
+                      {item.title && (
+                        <span style={{ fontWeight: 700, fontSize: isCompact ? '9.2pt' : '9.6pt', color: '#0f172a' }}>
+                          {renderFormattedText(item.title, { boldColor: '#0f172a' })}
+                        </span>
+                      )}
+                      {item.subtitle && (
+                        <>
+                          {item.title && <span style={{ color: '#64748b', margin: '0 5px' }}>|</span>}
+                          <span style={{ fontWeight: 600, color: accentColor }}>{renderFormattedText(item.subtitle)}</span>
+                        </>
+                      )}
+                    </div>
+                    {item.date && (
+                      <div style={{ fontSize: isCompact ? '8pt' : '8.5pt', fontWeight: 600, color: '#64748b' }}>
+                        {item.date}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {item.description && (
+                  <p style={{ margin: '1px 0 0 0', color: '#334155' }}>
+                    {renderFormattedText(item.description, { boldColor: '#0f172a' })}
+                  </p>
+                )}
+                {Array.isArray(item.bullets) && item.bullets.length > 0 && (
+                  <ul style={{ margin: isCompact ? '2px 0 0 14px' : '3px 0 0 16px', padding: 0, color: '#334155' }}>
+                    {item.bullets.map((b, bIdx) => (
+                      <li key={bIdx} style={{ marginBottom: s.bulletMarginBottom, lineHeight: s.bulletLineHeight }}>
+                        {renderFormattedText(b, { boldColor: '#0f172a' })}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  };
+
   // --- Dynamic Section Ordering Loop ---
   const renderOrderedSections = () => {
     const renderedSections = [];
@@ -520,6 +594,9 @@ export default function ModernTechTemplate({ resumeData, accentColor, density = 
         } else if (sec === 'certifications') {
           const el = renderCertifications(false);
           if (el) renderedSections.push(el);
+        } else {
+          const el = renderCustomSection(sec);
+          if (el) renderedSections.push(el);
         }
         handled.add(sec);
       }
@@ -558,7 +635,7 @@ export default function ModernTechTemplate({ resumeData, accentColor, density = 
               color: accentColor,
               marginTop: '2px'
             }}>
-              {personalInfo.title || 'Senior Software Engineer'}
+              {renderFormattedText(personalInfo.title || 'Senior Software Engineer')}
             </div>
           </div>
 
