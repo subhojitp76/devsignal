@@ -111,6 +111,77 @@ export function deduplicateJournalEntries(entries = []) {
   return deduped;
 }
 
+/**
+ * Normalizes a profile object with defaults, unique ID, and attached resumeData
+ */
+export function normalizeProfile(rawProf = {}, fallbackResume = null) {
+  const id = rawProf.id || `prof-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+  const label = (rawProf.label || rawProf.targetRole || rawProf.currentTitle || 'Default Profile').trim();
+  const fullName = rawProf.fullName || DEFAULT_PROFILE.fullName;
+  const currentTitle = rawProf.currentTitle || DEFAULT_PROFILE.currentTitle;
+  const targetRole = rawProf.targetRole || DEFAULT_PROFILE.targetRole;
+  const yearsOfExperience = rawProf.yearsOfExperience || DEFAULT_PROFILE.yearsOfExperience;
+  const email = rawProf.email || DEFAULT_PROFILE.email;
+  const phone = rawProf.phone || DEFAULT_PROFILE.phone;
+  const location = rawProf.location || DEFAULT_PROFILE.location;
+  const github = rawProf.github || DEFAULT_PROFILE.github;
+  const linkedin = rawProf.linkedin || DEFAULT_PROFILE.linkedin;
+  const portfolio = rawProf.portfolio || DEFAULT_PROFILE.portfolio;
+  const summary = rawProf.summary || DEFAULT_PROFILE.summary;
+  const coreSkills = Array.isArray(rawProf.coreSkills) && rawProf.coreSkills.length > 0 
+    ? [...rawProf.coreSkills] 
+    : [...(DEFAULT_PROFILE.coreSkills || [])];
+  const interests = Array.isArray(rawProf.interests) && rawProf.interests.length > 0
+    ? [...rawProf.interests] 
+    : [...(DEFAULT_PROFILE.interests || [])];
+
+  let resumeData = rawProf.resumeData;
+  if (!resumeData && fallbackResume) {
+    resumeData = JSON.parse(JSON.stringify(fallbackResume));
+  }
+  if (!resumeData) {
+    resumeData = {
+      ...DEFAULT_RESUME,
+      personalInfo: {
+        fullName,
+        title: currentTitle,
+        email,
+        phone,
+        location,
+        github: github.replace(/^https?:\/\//, ''),
+        linkedin: linkedin.replace(/^https?:\/\//, ''),
+        portfolio: portfolio.replace(/^https?:\/\//, '')
+      }
+    };
+  }
+
+  return {
+    id,
+    label,
+    fullName,
+    currentTitle,
+    targetRole,
+    yearsOfExperience,
+    email,
+    phone,
+    location,
+    github,
+    linkedin,
+    portfolio,
+    summary,
+    coreSkills,
+    interests,
+    resumeData,
+    targetJobDescription: rawProf.targetJobDescription || '',
+    atsScoreResult: rawProf.atsScoreResult || null,
+    selectedTemplate: rawProf.selectedTemplate || 'modern_swe',
+    selectedColor: rawProf.selectedColor || '#0284c7',
+    resumeDensity: rawProf.resumeDensity || 'standard',
+    createdAt: rawProf.createdAt || Date.now(),
+    updatedAt: rawProf.updatedAt || Date.now()
+  };
+}
+
 const AppContext = createContext(null);
 
 export function AppProvider({ children }) {
@@ -170,21 +241,54 @@ export function AppProvider({ children }) {
 
         const rawJournal = parsed.journalEntries || DEFAULT_JOURNAL_ENTRIES;
 
+        // Multi-profile resolution with backwards compatibility
+        let profiles = [];
+        let activeProfileId = parsed.activeProfileId || null;
+
+        if (Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
+          profiles = parsed.profiles.map(p => normalizeProfile(p, rawResume));
+          if (!activeProfileId || !profiles.some(p => p.id === activeProfileId)) {
+            activeProfileId = profiles[0].id;
+          }
+        } else {
+          // Migrate legacy single profile to multi-profile array
+          const legacyProfile = normalizeProfile(parsed.profile || DEFAULT_PROFILE, rawResume);
+          legacyProfile.id = 'prof-default';
+          legacyProfile.label = legacyProfile.targetRole || legacyProfile.currentTitle || 'Senior Backend Engineer';
+          legacyProfile.resumeData = rawResume;
+          legacyProfile.selectedTemplate = parsed.selectedTemplate || 'modern_swe';
+          legacyProfile.selectedColor = parsed.selectedColor || '#0284c7';
+          legacyProfile.resumeDensity = parsed.resumeDensity || 'standard';
+          profiles = [legacyProfile];
+          activeProfileId = legacyProfile.id;
+        }
+
+        const activeProfile = profiles.find(p => p.id === activeProfileId) || profiles[0];
+
         return {
-          profile: parsed.profile || DEFAULT_PROFILE,
-          resumeData: rawResume,
+          profiles,
+          activeProfileId,
+          profile: activeProfile,
+          resumeData: activeProfile.resumeData || rawResume,
           journalEntries: deduplicateJournalEntries(rawJournal),
           aiConfig,
-          selectedTemplate: parsed.selectedTemplate || 'modern_swe',
-          selectedColor: parsed.selectedColor || '#0284c7',
-          resumeDensity: parsed.resumeDensity || 'standard'
+          selectedTemplate: activeProfile.selectedTemplate || parsed.selectedTemplate || 'modern_swe',
+          selectedColor: activeProfile.selectedColor || parsed.selectedColor || '#0284c7',
+          resumeDensity: activeProfile.resumeDensity || parsed.resumeDensity || 'standard'
         };
       }
     } catch (e) {
       console.warn('Failed to parse saved state from LocalStorage:', e);
     }
+
+    const defaultInitialProfile = normalizeProfile(DEFAULT_PROFILE, DEFAULT_RESUME);
+    defaultInitialProfile.id = 'prof-default';
+    defaultInitialProfile.label = 'Senior Backend Engineer';
+
     return {
-      profile: DEFAULT_PROFILE,
+      profiles: [defaultInitialProfile],
+      activeProfileId: defaultInitialProfile.id,
+      profile: defaultInitialProfile,
       resumeData: {
         ...DEFAULT_RESUME,
         projects: deduplicateProjects(DEFAULT_RESUME.projects)
@@ -272,7 +376,9 @@ export function AppProvider({ children }) {
     };
   }, []);
 
-  // Application Data
+  // Application Data & Multi-Profile System
+  const [profiles, setProfiles] = useState(initialState.profiles);
+  const [activeProfileId, setActiveProfileId] = useState(initialState.activeProfileId);
   const [profile, setProfile] = useState(initialState.profile);
   const [resumeData, setResumeData] = useState(initialState.resumeData);
   const [resumeHistory, setResumeHistory] = useState(() => loadInitialHistory(initialState.resumeData));
@@ -355,10 +461,24 @@ export function AppProvider({ children }) {
         });
       }
 
-      return {
+      const nextResume = {
         ...prev,
         skillCategories: categories
       };
+
+      // Keep active profile in profiles array in sync
+      setProfiles(prevProfiles => prevProfiles.map(p => {
+        if (p.id === activeProfileId) {
+          return {
+            ...p,
+            resumeData: nextResume,
+            updatedAt: Date.now()
+          };
+        }
+        return p;
+      }));
+
+      return nextResume;
     });
 
     showToast(`Added "${cleanSkill}" to your resume skills!`, 'success');
@@ -377,7 +497,26 @@ export function AppProvider({ children }) {
   // Sync to LocalStorage on changes
   useEffect(() => {
     try {
+      const updatedProfiles = profiles.map(p => {
+        if (p.id === activeProfileId) {
+          return {
+            ...p,
+            ...profile,
+            resumeData,
+            selectedTemplate,
+            selectedColor,
+            resumeDensity,
+            targetJobDescription,
+            atsScoreResult,
+            updatedAt: Date.now()
+          };
+        }
+        return p;
+      });
+
       const toSave = {
+        profiles: updatedProfiles,
+        activeProfileId,
         profile,
         resumeData,
         journalEntries,
@@ -390,26 +529,268 @@ export function AppProvider({ children }) {
     } catch (e) {
       console.warn('Failed to save to localStorage:', e);
     }
-  }, [profile, resumeData, journalEntries, aiConfig, selectedTemplate, selectedColor, resumeDensity]);
+  }, [profiles, activeProfileId, profile, resumeData, journalEntries, aiConfig, selectedTemplate, selectedColor, resumeDensity, targetJobDescription, atsScoreResult]);
 
-  // Actions
+  // Multi-Profile Management Actions
+  const switchProfile = (targetProfileId) => {
+    if (!targetProfileId || targetProfileId === activeProfileId) return;
+    const target = profiles.find(p => p.id === targetProfileId);
+    if (!target) {
+      showToast('Profile not found', 'error');
+      return;
+    }
+
+    // 1. Commit active state into profiles array
+    setProfiles(prevProfiles => {
+      return prevProfiles.map(p => {
+        if (p.id === activeProfileId) {
+          return {
+            ...p,
+            ...profile,
+            resumeData,
+            selectedTemplate,
+            selectedColor,
+            resumeDensity,
+            targetJobDescription,
+            atsScoreResult,
+            updatedAt: Date.now()
+          };
+        }
+        return p;
+      });
+    });
+
+    // 2. Set new active profile and restore its associated resume & view state
+    setActiveProfileId(targetProfileId);
+    setProfile(target);
+
+    if (target.resumeData) {
+      setResumeData(JSON.parse(JSON.stringify(target.resumeData)));
+    }
+    if (target.selectedTemplate) {
+      setSelectedTemplate(target.selectedTemplate);
+    }
+    if (target.selectedColor) {
+      setSelectedColor(target.selectedColor);
+    }
+    if (target.resumeDensity) {
+      setResumeDensity(target.resumeDensity);
+    }
+    if (target.targetJobDescription !== undefined) {
+      setTargetJobDescription(target.targetJobDescription || '');
+      try {
+        localStorage.setItem(TARGET_JD_STORAGE_KEY, target.targetJobDescription || '');
+      } catch (e) {}
+    }
+    if (target.atsScoreResult !== undefined) {
+      setAtsScoreResult(target.atsScoreResult);
+      try {
+        if (target.atsScoreResult) {
+          localStorage.setItem(ATS_RESULT_STORAGE_KEY, JSON.stringify(target.atsScoreResult));
+        } else {
+          localStorage.removeItem(ATS_RESULT_STORAGE_KEY);
+        }
+      } catch (e) {}
+    }
+
+    showToast(`Switched to profile: "${target.label || target.currentTitle || target.fullName}"`, 'info');
+  };
+
+  const createProfile = ({
+    label = 'New Profile',
+    cloneFromActive = false,
+    customProfile = null,
+    customResume = null,
+    switchToNew = true
+  } = {}) => {
+    const newId = `prof-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    
+    let newProfRecord;
+    if (cloneFromActive) {
+      newProfRecord = {
+        ...profile,
+        id: newId,
+        label: label || `${profile.label || profile.currentTitle} (Copy)`,
+        resumeData: JSON.parse(JSON.stringify(resumeData)),
+        targetJobDescription,
+        atsScoreResult,
+        selectedTemplate,
+        selectedColor,
+        resumeDensity,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
+    } else if (customProfile) {
+      newProfRecord = normalizeProfile({
+        ...customProfile,
+        id: newId,
+        label: label || customProfile.label || customProfile.currentTitle || 'New Profile',
+        resumeData: customResume || customProfile.resumeData
+      }, customResume || resumeData);
+    } else {
+      newProfRecord = normalizeProfile({
+        id: newId,
+        label: label.trim() || 'New Profile',
+        fullName: profile.fullName || DEFAULT_PROFILE.fullName,
+        currentTitle: 'Software Engineer',
+        targetRole: 'Software Engineer',
+        yearsOfExperience: '3+ years',
+        email: profile.email || '',
+        phone: profile.phone || '',
+        location: profile.location || '',
+        github: profile.github || '',
+        linkedin: profile.linkedin || '',
+        portfolio: profile.portfolio || '',
+        summary: 'Software Engineer skilled in modern development practices and scalable system design.',
+        coreSkills: ['JavaScript', 'TypeScript', 'React', 'Node.js', 'Git']
+      }, DEFAULT_RESUME);
+    }
+
+    setProfiles(prev => {
+      const updatedExisting = prev.map(p => {
+        if (p.id === activeProfileId) {
+          return {
+            ...p,
+            ...profile,
+            resumeData,
+            selectedTemplate,
+            selectedColor,
+            resumeDensity,
+            targetJobDescription,
+            atsScoreResult,
+            updatedAt: Date.now()
+          };
+        }
+        return p;
+      });
+      return [...updatedExisting, newProfRecord];
+    });
+
+    if (switchToNew) {
+      setActiveProfileId(newId);
+      setProfile(newProfRecord);
+      if (newProfRecord.resumeData) {
+        setResumeData(JSON.parse(JSON.stringify(newProfRecord.resumeData)));
+      }
+      if (newProfRecord.selectedTemplate) setSelectedTemplate(newProfRecord.selectedTemplate);
+      if (newProfRecord.selectedColor) setSelectedColor(newProfRecord.selectedColor);
+      if (newProfRecord.resumeDensity) setResumeDensity(newProfRecord.resumeDensity);
+      if (newProfRecord.targetJobDescription !== undefined) setTargetJobDescription(newProfRecord.targetJobDescription || '');
+      if (newProfRecord.atsScoreResult !== undefined) setAtsScoreResult(newProfRecord.atsScoreResult);
+    }
+
+    showToast(`Created profile: "${newProfRecord.label}"`, 'success');
+    return newId;
+  };
+
+  const duplicateProfile = (idToDuplicate) => {
+    const targetId = idToDuplicate || activeProfileId;
+    const source = profiles.find(p => p.id === targetId);
+    if (!source) return;
+
+    const sourceResume = targetId === activeProfileId ? resumeData : source.resumeData;
+    const sourceProfile = targetId === activeProfileId ? profile : source;
+
+    return createProfile({
+      label: `${source.label || source.currentTitle || 'Profile'} (Copy)`,
+      customProfile: {
+        ...sourceProfile,
+        coreSkills: [...(sourceProfile.coreSkills || [])],
+        interests: [...(sourceProfile.interests || [])]
+      },
+      customResume: JSON.parse(JSON.stringify(sourceResume || DEFAULT_RESUME)),
+      switchToNew: true
+    });
+  };
+
+  const renameProfile = (profileId, newLabel) => {
+    if (!newLabel || !newLabel.trim()) return;
+    const cleanLabel = newLabel.trim();
+    setProfiles(prev => prev.map(p => {
+      if (p.id === profileId) {
+        return { ...p, label: cleanLabel, updatedAt: Date.now() };
+      }
+      return p;
+    }));
+    if (profileId === activeProfileId) {
+      setProfile(prev => ({ ...prev, label: cleanLabel }));
+    }
+    showToast(`Profile renamed to "${cleanLabel}"`, 'success');
+  };
+
+  const deleteProfile = (profileId) => {
+    if (profiles.length <= 1) {
+      showToast('Cannot delete the only remaining profile. You must have at least one profile.', 'warning');
+      return false;
+    }
+
+    const targetProfile = profiles.find(p => p.id === profileId);
+    const remaining = profiles.filter(p => p.id !== profileId);
+
+    if (profileId === activeProfileId) {
+      const nextProfile = remaining[0];
+      setActiveProfileId(nextProfile.id);
+      setProfile(nextProfile);
+      if (nextProfile.resumeData) {
+        setResumeData(JSON.parse(JSON.stringify(nextProfile.resumeData)));
+      }
+      if (nextProfile.selectedTemplate) setSelectedTemplate(nextProfile.selectedTemplate);
+      if (nextProfile.selectedColor) setSelectedColor(nextProfile.selectedColor);
+      if (nextProfile.resumeDensity) setResumeDensity(nextProfile.resumeDensity);
+      if (nextProfile.targetJobDescription !== undefined) setTargetJobDescription(nextProfile.targetJobDescription || '');
+      if (nextProfile.atsScoreResult !== undefined) setAtsScoreResult(nextProfile.atsScoreResult);
+    }
+
+    setProfiles(remaining);
+    showToast(`Deleted profile "${targetProfile?.label || 'Profile'}"`, 'info');
+    return true;
+  };
+
+  // Profile Form Updates
   const updateProfile = (newProfile) => {
     setProfile(newProfile);
-    // Optionally keep resume personalInfo in sync
-    setResumeData(prev => ({
-      ...prev,
-      personalInfo: {
-        ...prev.personalInfo,
-        fullName: newProfile.fullName,
-        title: newProfile.currentTitle,
-        email: newProfile.email,
-        phone: newProfile.phone,
-        location: newProfile.location,
-        github: newProfile.github.replace(/^https?:\/\//, ''),
-        linkedin: newProfile.linkedin.replace(/^https?:\/\//, ''),
-        portfolio: newProfile.portfolio.replace(/^https?:\/\//, '')
+    // Keep active profile in profiles list in sync
+    setProfiles(prev => prev.map(p => {
+      if (p.id === activeProfileId) {
+        return {
+          ...p,
+          ...newProfile,
+          updatedAt: Date.now()
+        };
       }
+      return p;
     }));
+
+    // Keep resume personalInfo in sync
+    setResumeData(prev => {
+      const nextResume = {
+        ...prev,
+        personalInfo: {
+          ...prev.personalInfo,
+          fullName: newProfile.fullName,
+          title: newProfile.currentTitle,
+          email: newProfile.email,
+          phone: newProfile.phone,
+          location: newProfile.location,
+          github: (newProfile.github || '').replace(/^https?:\/\//, ''),
+          linkedin: (newProfile.linkedin || '').replace(/^https?:\/\//, ''),
+          portfolio: (newProfile.portfolio || '').replace(/^https?:\/\//, '')
+        }
+      };
+
+      setProfiles(prevProfiles => prevProfiles.map(p => {
+        if (p.id === activeProfileId) {
+          return {
+            ...p,
+            resumeData: nextResume
+          };
+        }
+        return p;
+      }));
+
+      return nextResume;
+    });
+
     showToast('Profile updated & synced to resume!', 'success');
   };
 
@@ -602,11 +983,17 @@ export function AppProvider({ children }) {
   };
 
   const loadSampleData = () => {
-    setProfile(DEFAULT_PROFILE);
+    const demoProf = normalizeProfile({
+      ...DEFAULT_PROFILE,
+      id: activeProfileId,
+      label: 'Senior Backend Engineer (Demo)'
+    }, DEFAULT_RESUME);
+    setProfile(demoProf);
     setResumeData(DEFAULT_RESUME);
     setJournalEntries(DEFAULT_JOURNAL_ENTRIES);
     setSelectedTemplate('modern_swe');
     setSelectedColor('#0284c7');
+    setProfiles(prev => prev.map(p => p.id === activeProfileId ? demoProf : p));
     saveResumeSnapshot({
       title: 'Loaded Demo SWE Profile',
       description: 'Default senior backend engineer sample data',
@@ -621,7 +1008,12 @@ export function AppProvider({ children }) {
     localStorage.removeItem(LEGACY_STORAGE_KEY);
     localStorage.removeItem(HISTORY_STORAGE_KEY);
     localStorage.removeItem(LEGACY_HISTORY_KEY);
-    setProfile(DEFAULT_PROFILE);
+    const initialProf = normalizeProfile(DEFAULT_PROFILE, DEFAULT_RESUME);
+    initialProf.id = 'prof-default';
+    initialProf.label = 'Senior Backend Engineer';
+    setProfiles([initialProf]);
+    setActiveProfileId(initialProf.id);
+    setProfile(initialProf);
     setResumeData(DEFAULT_RESUME);
     setJournalEntries(DEFAULT_JOURNAL_ENTRIES);
     const baseline = loadInitialHistory(DEFAULT_RESUME);
@@ -630,8 +1022,33 @@ export function AppProvider({ children }) {
   };
 
   const exportFullBackup = () => {
+    const currentProfiles = profiles.map(p => {
+      if (p.id === activeProfileId) {
+        return {
+          ...p,
+          ...profile,
+          resumeData,
+          selectedTemplate,
+          selectedColor,
+          resumeDensity,
+          targetJobDescription,
+          atsScoreResult,
+          updatedAt: Date.now()
+        };
+      }
+      return p;
+    });
+
     const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(
-      JSON.stringify({ profile, resumeData, resumeHistory, journalEntries, aiConfig }, null, 2)
+      JSON.stringify({ 
+        profiles: currentProfiles, 
+        activeProfileId, 
+        profile, 
+        resumeData, 
+        resumeHistory, 
+        journalEntries, 
+        aiConfig 
+      }, null, 2)
     );
     const downloadAnchor = document.createElement('a');
     downloadAnchor.setAttribute('href', dataStr);
@@ -645,8 +1062,25 @@ export function AppProvider({ children }) {
   const importFullBackup = (jsonString) => {
     try {
       const parsed = JSON.parse(jsonString);
-      if (parsed.profile) setProfile(parsed.profile);
-      if (parsed.resumeData) setResumeData(parsed.resumeData);
+      if (Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
+        const importedProfiles = parsed.profiles.map(p => normalizeProfile(p));
+        setProfiles(importedProfiles);
+        const activeId = parsed.activeProfileId && importedProfiles.some(p => p.id === parsed.activeProfileId)
+          ? parsed.activeProfileId
+          : importedProfiles[0].id;
+        setActiveProfileId(activeId);
+        const activeProf = importedProfiles.find(p => p.id === activeId) || importedProfiles[0];
+        setProfile(activeProf);
+        if (activeProf.resumeData) setResumeData(activeProf.resumeData);
+        if (activeProf.selectedTemplate) setSelectedTemplate(activeProf.selectedTemplate);
+        if (activeProf.selectedColor) setSelectedColor(activeProf.selectedColor);
+      } else if (parsed.profile) {
+        const legacyProf = normalizeProfile(parsed.profile, parsed.resumeData);
+        setProfiles([legacyProf]);
+        setActiveProfileId(legacyProf.id);
+        setProfile(legacyProf);
+        if (parsed.resumeData) setResumeData(parsed.resumeData);
+      }
       if (parsed.resumeHistory && Array.isArray(parsed.resumeHistory)) {
         setResumeHistory(parsed.resumeHistory);
         localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(parsed.resumeHistory));
@@ -674,6 +1108,14 @@ export function AppProvider({ children }) {
         setIsProfileOpen,
         isAiConfigOpen,
         setIsAiConfigOpen,
+        // Multi-Profile State & Actions
+        profiles,
+        activeProfileId,
+        switchProfile,
+        createProfile,
+        duplicateProfile,
+        renameProfile,
+        deleteProfile,
         profile,
         updateProfile,
         resumeData,

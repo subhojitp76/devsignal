@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { TAB_ROUTES } from '../../utils/routeUtils';
 import { 
@@ -10,7 +10,12 @@ import {
   Download, 
   Upload, 
   Sparkles,
-  Terminal
+  Terminal,
+  ChevronDown,
+  Check,
+  Plus,
+  Settings,
+  Layers
 } from 'lucide-react';
 
 export default function Navbar() {
@@ -21,9 +26,31 @@ export default function Navbar() {
     setIsAiConfigOpen, 
     aiConfig, 
     profile,
+    profiles = [],
+    activeProfileId,
+    switchProfile,
+    createProfile,
     exportFullBackup,
     importFullBackup
   } = useApp();
+
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef(null);
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target)) {
+        setIsProfileMenuOpen(false);
+      }
+    };
+    if (isProfileMenuOpen) {
+      document.addEventListener('mousedown', handleOutsideClick);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+    };
+  }, [isProfileMenuOpen]);
 
   const handleNavClick = (tabKey) => (e) => {
     // Allow new tab or special modifier clicks (Ctrl, Cmd, Shift, Alt, middle-click)
@@ -43,6 +70,15 @@ export default function Navbar() {
     };
     reader.readAsText(file);
     e.target.value = '';
+  };
+
+  const handleCreateNewProfile = () => {
+    setIsProfileMenuOpen(false);
+    const label = prompt('Enter a role title for the new profile:', 'Full Stack Engineer');
+    if (label && label.trim()) {
+      createProfile({ label: label.trim(), cloneFromActive: false });
+      setIsProfileOpen(true);
+    }
   };
 
   return (
@@ -171,27 +207,217 @@ export default function Navbar() {
 
       {/* Right Actions: Profile, AI Settings, Backup */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-        {/* Profile Trigger */}
-        <button
-          onClick={() => setIsProfileOpen(true)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '7px 14px',
-            borderRadius: 'var(--radius-sm)',
-            background: 'rgba(30, 41, 59, 0.6)',
-            border: '1px solid var(--border-medium)',
-            color: 'var(--text-primary)',
-            fontSize: '13px',
-            fontWeight: 500,
-            transition: 'background var(--transition-fast)'
-          }}
-          title="Verify or update Profile and upload existing resume"
-        >
-          <User className="w-4 h-4 text-sky-400" />
-          <span>{profile.fullName?.split(' ')[0] || 'Profile'}</span>
-        </button>
+        {/* Multi-Profile Selector Dropdown */}
+        <div style={{ position: 'relative' }} ref={profileMenuRef}>
+          <button
+            onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '7px 12px',
+              borderRadius: 'var(--radius-sm)',
+              background: isProfileMenuOpen ? 'rgba(56, 189, 248, 0.15)' : 'rgba(30, 41, 59, 0.6)',
+              border: isProfileMenuOpen ? '1px solid #38bdf8' : '1px solid var(--border-medium)',
+              color: 'var(--text-primary)',
+              fontSize: '13px',
+              fontWeight: 500,
+              cursor: 'pointer',
+              transition: 'all var(--transition-fast)'
+            }}
+            title="Switch active developer profile or manage profiles"
+          >
+            <User className="w-4 h-4 text-sky-400" />
+            <span style={{ maxWidth: '130px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {profile.label || profile.fullName?.split(' ')[0] || 'Profile'}
+            </span>
+            {profiles.length > 1 && (
+              <span style={{
+                fontSize: '10px',
+                fontWeight: 700,
+                padding: '1px 6px',
+                borderRadius: 'var(--radius-full)',
+                background: 'rgba(56, 189, 248, 0.2)',
+                color: '#38bdf8',
+                border: '1px solid rgba(56, 189, 248, 0.3)'
+              }}>
+                {profiles.length}
+              </span>
+            )}
+            <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isProfileMenuOpen ? 'rotate-180' : ''}`} />
+          </button>
+
+          {/* Profiles Quick-Switch Dropdown Menu */}
+          {isProfileMenuOpen && (
+            <div style={{
+              position: 'absolute',
+              right: 0,
+              top: 'calc(100% + 8px)',
+              width: '290px',
+              background: '#090d16',
+              border: '1px solid var(--border-medium)',
+              borderRadius: 'var(--radius-md)',
+              boxShadow: 'var(--shadow-xl)',
+              zIndex: 150,
+              overflow: 'hidden'
+            }}>
+              {/* Dropdown Header */}
+              <div style={{
+                padding: '10px 14px',
+                borderBottom: '1px solid var(--border-subtle)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                background: 'rgba(15, 23, 42, 0.9)'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Layers className="w-3.5 h-3.5 text-sky-400" />
+                  <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                    Active Profiles ({profiles.length})
+                  </span>
+                </div>
+                <button
+                  onClick={() => {
+                    setIsProfileMenuOpen(false);
+                    setIsProfileOpen(true);
+                  }}
+                  style={{
+                    fontSize: '11px',
+                    color: '#38bdf8',
+                    fontWeight: 600,
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    padding: '2px 4px'
+                  }}
+                >
+                  Manage All
+                </button>
+              </div>
+
+              {/* Profiles List */}
+              <div style={{ maxHeight: '230px', overflowY: 'auto' }}>
+                {profiles.map(p => {
+                  const isActive = p.id === activeProfileId;
+                  return (
+                    <button
+                      key={p.id}
+                      onClick={() => {
+                        switchProfile(p.id);
+                        setIsProfileMenuOpen(false);
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '10px 14px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        background: isActive ? 'rgba(56, 189, 248, 0.08)' : 'transparent',
+                        border: 'none',
+                        borderLeft: isActive ? '3px solid #38bdf8' : '3px solid transparent',
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        transition: 'background 0.15s'
+                      }}
+                      onMouseEnter={e => {
+                        if (!isActive) e.currentTarget.style.background = 'rgba(30, 41, 59, 0.4)';
+                      }}
+                      onMouseLeave={e => {
+                        if (!isActive) e.currentTarget.style.background = 'transparent';
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          color: isActive ? '#38bdf8' : '#f8fafc',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis'
+                        }}>
+                          {p.label || p.targetRole || 'Profile'}
+                        </div>
+                        <div style={{
+                          fontSize: '11px',
+                          color: 'var(--text-muted)',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          marginTop: '2px'
+                        }}>
+                          {p.fullName || 'Developer'} &bull; {p.currentTitle || 'Engineer'}
+                        </div>
+                      </div>
+                      {isActive && <Check className="w-4 h-4 text-sky-400 flex-shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Dropdown Footer Actions */}
+              <div style={{
+                padding: '8px',
+                borderTop: '1px solid var(--border-subtle)',
+                background: 'rgba(15, 23, 42, 0.95)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px'
+              }}>
+                <button
+                  onClick={handleCreateNewProfile}
+                  style={{
+                    width: '100%',
+                    padding: '8px 12px',
+                    borderRadius: 'var(--radius-sm)',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: '#f8fafc',
+                    background: 'rgba(30, 41, 59, 0.7)',
+                    border: '1px solid var(--border-subtle)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    cursor: 'pointer',
+                    transition: 'background 0.15s'
+                  }}
+                  onMouseEnter={e => e.currentTarget.style.background = 'rgba(51, 65, 85, 0.8)'}
+                  onMouseLeave={e => e.currentTarget.style.background = 'rgba(30, 41, 59, 0.7)'}
+                >
+                  <Plus className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Create New Profile</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setIsProfileMenuOpen(false);
+                    setIsProfileOpen(true);
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '7px 12px',
+                    borderRadius: 'var(--radius-sm)',
+                    fontSize: '11px',
+                    color: 'var(--text-muted)',
+                    background: 'none',
+                    border: 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    cursor: 'pointer'
+                  }}
+                  onMouseEnter={e => e.currentTarget.style.color = '#f8fafc'}
+                  onMouseLeave={e => e.currentTarget.style.color = 'var(--text-muted)'}
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                  <span>Profile Manager & Ingestion</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* AI Config Trigger */}
         <button

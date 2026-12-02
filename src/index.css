@@ -310,6 +310,13 @@ input:focus, textarea:focus, select:focus {
     break-after: avoid !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+    font-kerning: none !important;
+    font-variant-ligatures: none !important;
+  }
+
+  #printable-resume * {
+    font-kerning: none !important;
+    font-variant-ligatures: none !important;
   }
 
   /* Explicitly ensure the resume header, candidate name, and text remain fully visible */
