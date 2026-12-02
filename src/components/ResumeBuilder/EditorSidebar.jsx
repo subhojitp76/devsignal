@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { generateLlmCompletion } from '../../services/llmService';
+import FormattedTextArea from './FormattedTextArea';
 import { 
   User, 
   FileText, 
@@ -17,7 +18,9 @@ import {
   BookOpen,
   ArrowUpDown,
   RotateCcw,
-  FolderGit2
+  FolderGit2,
+  Layers,
+  X
 } from 'lucide-react';
 import { DEFAULT_SECTION_ORDER, SECTION_ORDER_PRESETS } from '../../constants/defaultData';
 import { formatProfileHandle } from '../../utils/linkUtils';
@@ -47,6 +50,10 @@ export default function EditorSidebar({ onOpenJournalExtractor }) {
   });
 
   const [polishingField, setPolishingField] = useState(null);
+  const [showCreateSection, setShowCreateSection] = useState(false);
+  const [newCustomTitle, setNewCustomTitle] = useState('');
+  const [newCustomLayout, setNewCustomLayout] = useState('list');
+  const [newSkillCategoryName, setNewSkillCategoryName] = useState('');
 
   const toggleSection = (sec) => {
     setOpenSections(prev => ({ ...prev, [sec]: !prev[sec] }));
@@ -279,6 +286,143 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
     return idx >= 0 ? idx + 1 : null;
   };
 
+  const getSectionDisplayName = (secKey) => {
+    const customTitle = resumeData.sectionTitles?.[secKey];
+    if (customTitle && customTitle.trim()) return customTitle.trim();
+    const customSec = (resumeData.customSections || []).find(cs => cs.id === secKey);
+    if (customSec) return customSec.title || 'Custom Section';
+    return SECTION_INFO[secKey]?.label || secKey;
+  };
+
+  const updateSectionTitle = (secKey, newTitle) => {
+    updateResumeData(prev => ({
+      ...prev,
+      sectionTitles: {
+        ...(prev.sectionTitles || {}),
+        [secKey]: newTitle
+      },
+      ...(secKey === 'certifications' ? { certificationsTitle: newTitle } : {})
+    }));
+  };
+
+  const removeSectionFromOrder = (secKey) => {
+    if (currentSectionOrder.length <= 1) {
+      showToast('At least one section must remain active.', 'warning');
+      return;
+    }
+    const label = getSectionDisplayName(secKey);
+    updateResumeData(prev => ({
+      ...prev,
+      sectionOrder: (prev.sectionOrder && prev.sectionOrder.length > 0 ? prev.sectionOrder : DEFAULT_SECTION_ORDER)
+        .filter(s => s !== secKey)
+    }));
+    showToast(`Removed "${label}" from resume layout`, 'info');
+  };
+
+  const restoreSectionToOrder = (secKey) => {
+    updateResumeData(prev => {
+      const order = prev.sectionOrder && prev.sectionOrder.length > 0 ? [...prev.sectionOrder] : [...DEFAULT_SECTION_ORDER];
+      if (!order.includes(secKey)) {
+        order.push(secKey);
+      }
+      return { ...prev, sectionOrder: order };
+    });
+    setOpenSections(prev => ({ ...prev, [secKey]: true }));
+    showToast(`Added "${getSectionDisplayName(secKey)}" to resume`, 'success');
+  };
+
+  const handleCreateCustomSection = () => {
+    const title = newCustomTitle.trim();
+    if (!title) {
+      showToast('Please enter a name for the new section.', 'warning');
+      return;
+    }
+    const newId = `custom-${Date.now()}`;
+    const newSection = {
+      id: newId,
+      title,
+      layout: newCustomLayout,
+      content: '',
+      items: newCustomLayout === 'list' ? [
+        {
+          id: `item-${Date.now()}`,
+          title: '',
+          subtitle: '',
+          date: '',
+          description: '',
+          bullets: []
+        }
+      ] : []
+    };
+
+    updateResumeData(prev => {
+      const order = prev.sectionOrder && prev.sectionOrder.length > 0 ? [...prev.sectionOrder] : [...DEFAULT_SECTION_ORDER];
+      return {
+        ...prev,
+        customSections: [...(prev.customSections || []), newSection],
+        sectionOrder: [...order, newId],
+        sectionTitles: {
+          ...(prev.sectionTitles || {}),
+          [newId]: title
+        }
+      };
+    });
+
+    setOpenSections(prev => ({ ...prev, [newId]: true }));
+    setNewCustomTitle('');
+    setShowCreateSection(false);
+    showToast(`Created custom section "${title}"!`, 'success');
+  };
+
+  const deleteCustomSection = (secId) => {
+    const target = (resumeData.customSections || []).find(cs => cs.id === secId);
+    updateResumeData(prev => ({
+      ...prev,
+      customSections: (prev.customSections || []).filter(cs => cs.id !== secId),
+      sectionOrder: (prev.sectionOrder || DEFAULT_SECTION_ORDER).filter(s => s !== secId)
+    }));
+    showToast(`Deleted custom section "${target?.title || 'Section'}"`, 'info');
+  };
+
+  const updateCustomSection = (secId, updater) => {
+    updateResumeData(prev => ({
+      ...prev,
+      customSections: (prev.customSections || []).map(cs => cs.id === secId ? updater(cs) : cs)
+    }));
+  };
+
+  const addSkillCategory = (categoryName) => {
+    const name = (categoryName || newSkillCategoryName || '').trim();
+    if (!name) {
+      showToast('Enter a category name (e.g. Languages, Databases)', 'warning');
+      return;
+    }
+    updateResumeData(prev => ({
+      ...prev,
+      skillCategories: [
+        ...(prev.skillCategories || []),
+        { id: `skills-${Date.now()}`, category: name, skills: [] }
+      ]
+    }));
+    if (!categoryName) setNewSkillCategoryName('');
+    showToast(`Added skill category "${name}"`, 'success');
+  };
+
+  const renameSkillCategory = (catId, newName) => {
+    updateResumeData(prev => ({
+      ...prev,
+      skillCategories: (prev.skillCategories || []).map(c => c.id === catId ? { ...c, category: newName } : c)
+    }));
+  };
+
+  const removeSkillCategory = (catId) => {
+    updateResumeData(prev => ({
+      ...prev,
+      skillCategories: (prev.skillCategories || []).filter(c => c.id !== catId)
+    }));
+    showToast('Removed skill category', 'info');
+  };
+
   // Section Level Reordering
   const moveSection = (index, direction) => {
     const order = [...currentSectionOrder];
@@ -288,7 +432,7 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
     order[index] = order[targetIdx];
     order[targetIdx] = temp;
     updateResumeData(prev => ({ ...prev, sectionOrder: order }));
-    showToast(`Moved ${SECTION_INFO[temp]?.label || temp} ${direction}`, 'info');
+    showToast(`Moved ${getSectionDisplayName(temp)} ${direction}`, 'info');
   };
 
   const applyPresetOrder = (preset) => {
@@ -408,8 +552,9 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
   return (
     <div style={{
       width: '100%',
-      maxWidth: '480px',
-      flex: '1 1 440px',
+      minWidth: '440px',
+      maxWidth: '760px',
+      flex: '1 1 560px',
       height: '100%',
       overflowY: 'auto',
       display: 'flex',
@@ -519,15 +664,13 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
               />
             </div>
 
-            <div>
-              <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '2px' }}>Professional Title</label>
-              <input
-                type="text"
-                value={resumeData.personalInfo.title}
-                onChange={e => handlePersonalChange('title', e.target.value)}
-                style={{ width: '100%' }}
-              />
-            </div>
+            <FormattedTextArea
+              singleLine
+              label="Professional Title"
+              value={resumeData.personalInfo.title}
+              onChange={val => handlePersonalChange('title', val)}
+              placeholder="e.g. Senior Backend Engineer"
+            />
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
               <div>
@@ -707,14 +850,19 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
               </div>
             </div>
 
-            {/* Reorderable Section List */}
+            {/* Reorderable & Editable Section List */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>
-                Active Layout Order (Top to Bottom):
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>
+                  Active Sections (Edit names, reorder, or remove):
+                </span>
+              </div>
+
               {currentSectionOrder.map((secKey, idx) => {
-                const info = SECTION_INFO[secKey] || { label: secKey, icon: FileText, color: 'text-sky-400' };
+                const info = SECTION_INFO[secKey] || { label: getSectionDisplayName(secKey), icon: Layers, color: 'text-sky-400' };
                 const IconComponent = info.icon;
+                const displayName = getSectionDisplayName(secKey);
+
                 return (
                   <div
                     key={secKey}
@@ -722,14 +870,14 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      padding: '8px 10px',
+                      padding: '6px 10px',
                       background: 'rgba(15, 23, 42, 0.65)',
                       border: '1px solid var(--border-subtle)',
                       borderRadius: 'var(--radius-sm)',
                       gap: '8px'
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0 }}>
                       <span style={{
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -740,24 +888,40 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
                         background: 'rgba(56, 189, 248, 0.15)',
                         color: '#38bdf8',
                         fontSize: '10.5px',
-                        fontWeight: 700
+                        fontWeight: 700,
+                        flexShrink: 0
                       }}>
                         #{idx + 1}
                       </span>
-                      <IconComponent className={`w-4 h-4 ${info.color}`} />
-                      <span style={{ fontSize: '12px', fontWeight: 600, color: '#f8fafc' }}>
-                        {info.label}
-                      </span>
+                      <IconComponent className={`w-4 h-4 ${info.color} flex-shrink-0`} />
+                      <input
+                        type="text"
+                        value={resumeData.sectionTitles?.[secKey] ?? displayName}
+                        onChange={e => updateSectionTitle(secKey, e.target.value)}
+                        placeholder={info.label}
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          color: '#f8fafc',
+                          background: 'rgba(30, 41, 59, 0.45)',
+                          border: '1px solid rgba(148, 163, 184, 0.15)',
+                          borderRadius: '4px',
+                          padding: '3px 7px'
+                        }}
+                        title="Edit section heading"
+                      />
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '3px', flexShrink: 0 }}>
                       <button
                         type="button"
                         onClick={() => moveSection(idx, 'up')}
                         disabled={idx === 0}
-                        title={`Move ${info.label} up`}
+                        title={`Move ${displayName} up`}
                         style={{
-                          padding: '4px 6px',
+                          padding: '4px 5px',
                           borderRadius: '4px',
                           background: idx === 0 ? 'transparent' : 'rgba(255, 255, 255, 0.05)',
                           color: idx === 0 ? 'rgba(255, 255, 255, 0.2)' : '#e2e8f0',
@@ -771,9 +935,9 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
                         type="button"
                         onClick={() => moveSection(idx, 'down')}
                         disabled={idx === currentSectionOrder.length - 1}
-                        title={`Move ${info.label} down`}
+                        title={`Move ${displayName} down`}
                         style={{
-                          padding: '4px 6px',
+                          padding: '4px 5px',
                           borderRadius: '4px',
                           background: idx === currentSectionOrder.length - 1 ? 'transparent' : 'rgba(255, 255, 255, 0.05)',
                           color: idx === currentSectionOrder.length - 1 ? 'rgba(255, 255, 255, 0.2)' : '#e2e8f0',
@@ -783,10 +947,174 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
                       >
                         <ChevronDown className="w-3.5 h-3.5" />
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => removeSectionFromOrder(secKey)}
+                        disabled={currentSectionOrder.length <= 1}
+                        title={`Remove ${displayName} from resume`}
+                        style={{
+                          padding: '4px 5px',
+                          borderRadius: '4px',
+                          background: 'transparent',
+                          color: currentSectionOrder.length <= 1 ? 'rgba(255,255,255,0.15)' : '#94a3b8',
+                          border: 'none',
+                          cursor: currentSectionOrder.length <= 1 ? 'not-allowed' : 'pointer'
+                        }}
+                      >
+                        <X className="w-3.5 h-3.5 hover:text-rose-400" />
+                      </button>
                     </div>
                   </div>
                 );
               })}
+            </div>
+
+            {/* Removed / Hidden Sections that can be re-added */}
+            {(() => {
+              const allKnownKeys = [
+                ...DEFAULT_SECTION_ORDER,
+                ...(resumeData.customSections || []).map(cs => cs.id)
+              ];
+              const hiddenKeys = allKnownKeys.filter(k => !currentSectionOrder.includes(k));
+              if (hiddenKeys.length === 0) return null;
+
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '4px', borderTop: '1px solid var(--border-subtle)' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>
+                    Hidden Sections (Click to re-add):
+                  </span>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {hiddenKeys.map(k => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => restoreSectionToOrder(k)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          padding: '4px 9px',
+                          borderRadius: '4px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          background: 'rgba(56, 189, 248, 0.1)',
+                          border: '1px dashed rgba(56, 189, 248, 0.35)',
+                          color: '#38bdf8',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>{getSectionDisplayName(k)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Create Custom Section */}
+            <div style={{ paddingTop: '4px', borderTop: '1px solid var(--border-subtle)' }}>
+              {!showCreateSection ? (
+                <button
+                  type="button"
+                  onClick={() => setShowCreateSection(true)}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    padding: '7px 12px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'rgba(56, 189, 248, 0.12)',
+                    border: '1px dashed rgba(56, 189, 248, 0.4)',
+                    color: '#38bdf8',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Create Custom Section</span>
+                </button>
+              ) : (
+                <div style={{
+                  padding: '10px',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'rgba(15, 23, 42, 0.75)',
+                  border: '1px solid rgba(56, 189, 248, 0.35)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px'
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#f8fafc' }}>
+                      New Custom Section
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowCreateSection(false)}
+                      style={{ color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={newCustomTitle}
+                    onChange={e => setNewCustomTitle(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), handleCreateCustomSection())}
+                    placeholder="Section name (e.g. Publications, Languages, Awards, Volunteer)"
+                    style={{ width: '100%', fontSize: '12px' }}
+                  />
+
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Format:</span>
+                    <div style={{ display: 'flex', gap: '4px' }}>
+                      {[
+                        { id: 'list', label: 'Entries & Bullets' },
+                        { id: 'paragraph', label: 'Paragraph' },
+                        { id: 'tags', label: 'Tags / List' }
+                      ].map(opt => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setNewCustomLayout(opt.id)}
+                          style={{
+                            padding: '3px 8px',
+                            fontSize: '10.5px',
+                            fontWeight: 600,
+                            borderRadius: '4px',
+                            background: newCustomLayout === opt.id ? 'var(--accent-primary)' : 'rgba(30, 41, 59, 0.7)',
+                            color: newCustomLayout === opt.id ? '#090d16' : '#cbd5e1',
+                            border: 'none',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleCreateCustomSection}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 'var(--radius-sm)',
+                      background: 'var(--accent-primary)',
+                      color: '#090d16',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Add Section to Resume
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -811,7 +1139,7 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <FileText className="w-4 h-4 text-emerald-400" />
-            <span>Professional Summary</span>
+            <span>{getSectionDisplayName('summary')}</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{
@@ -822,7 +1150,7 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
               background: 'rgba(255, 255, 255, 0.08)',
               color: 'var(--text-muted)'
             }} title={`Position #${getSectionRank('summary')} in Resume Layout`}>
-              #{getSectionRank('summary')}
+              {getSectionRank('summary') ? `#${getSectionRank('summary')}` : 'Hidden'}
             </span>
             {openSections.summary ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
           </div>
@@ -830,6 +1158,20 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
 
         {openSections.summary && (
           <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {/* Editable Section Heading */}
+            <div>
+              <label style={{ display: 'block', fontSize: '10.5px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>
+                Section Heading
+              </label>
+              <input
+                type="text"
+                value={resumeData.sectionTitles?.summary ?? ''}
+                onChange={e => updateSectionTitle('summary', e.target.value)}
+                placeholder="Professional Summary"
+                style={{ width: '100%', fontSize: '12px' }}
+              />
+            </div>
+
             {/* Section Position Quick Controls */}
             <div style={{
               display: 'flex',
@@ -880,12 +1222,12 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
                 </button>
               </div>
             </div>
-            <textarea
-              rows={4}
+            <FormattedTextArea
+              rows={5}
               value={resumeData.summary}
-              onChange={e => updateResumeData(prev => ({ ...prev, summary: e.target.value }))}
+              onChange={val => updateResumeData(prev => ({ ...prev, summary: val }))}
               placeholder="Concise overview of your technical expertise..."
-              style={{ width: '100%', fontSize: '12px', lineHeight: 1.4 }}
+              style={{ fontSize: '13px', lineHeight: 1.5 }}
             />
             <button
               type="button"
@@ -931,7 +1273,7 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Briefcase className="w-4 h-4 text-sky-400" />
-            <span>Work Experience ({resumeData.experience.length})</span>
+            <span>{getSectionDisplayName('experience')} ({resumeData.experience.length})</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{
@@ -942,7 +1284,7 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
               background: 'rgba(255, 255, 255, 0.08)',
               color: 'var(--text-muted)'
             }} title={`Position #${getSectionRank('experience')} in Resume Layout`}>
-              #{getSectionRank('experience')}
+              {getSectionRank('experience') ? `#${getSectionRank('experience')}` : 'Hidden'}
             </span>
             {openSections.experience ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
           </div>
@@ -950,6 +1292,20 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
 
         {openSections.experience && (
           <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            {/* Editable Section Heading */}
+            <div>
+              <label style={{ display: 'block', fontSize: '10.5px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>
+                Section Heading
+              </label>
+              <input
+                type="text"
+                value={resumeData.sectionTitles?.experience ?? ''}
+                onChange={e => updateSectionTitle('experience', e.target.value)}
+                placeholder="Work Experience"
+                style={{ width: '100%', fontSize: '12px' }}
+              />
+            </div>
+
             {/* Section Position Quick Controls */}
             <div style={{
               display: 'flex',
@@ -1092,24 +1448,18 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)' }}>Role Title</label>
-                    <input
-                      type="text"
-                      value={exp.role}
-                      onChange={e => updateExperienceField(exp.id, 'role', e.target.value)}
-                      style={{ width: '100%', fontSize: '12px' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)' }}>Company</label>
-                    <input
-                      type="text"
-                      value={exp.company}
-                      onChange={e => updateExperienceField(exp.id, 'company', e.target.value)}
-                      style={{ width: '100%', fontSize: '12px' }}
-                    />
-                  </div>
+                  <FormattedTextArea
+                    singleLine
+                    label="Role Title"
+                    value={exp.role}
+                    onChange={val => updateExperienceField(exp.id, 'role', val)}
+                  />
+                  <FormattedTextArea
+                    singleLine
+                    label="Company"
+                    value={exp.company}
+                    onChange={val => updateExperienceField(exp.id, 'company', val)}
+                  />
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
@@ -1185,12 +1535,13 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
                           </button>
                         </div>
 
-                        <textarea
-                          rows={2}
+                        <FormattedTextArea
+                          rows={3}
+                          compact
                           value={b}
-                          onChange={e => updateExperienceBullet(exp.id, bIdx, e.target.value)}
+                          onChange={val => updateExperienceBullet(exp.id, bIdx, val)}
                           placeholder="Action verb + what you built + measurable impact..."
-                          style={{ flex: 1, fontSize: '11px', lineHeight: 1.3 }}
+                          style={{ fontSize: '12.5px', lineHeight: 1.45 }}
                         />
                         <button
                           type="button"
@@ -1252,7 +1603,7 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Code className="w-4 h-4 text-purple-400" />
-            <span>Key Projects ({resumeData.projects.length})</span>
+            <span>{getSectionDisplayName('projects')} ({resumeData.projects.length})</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{
@@ -1263,7 +1614,7 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
               background: 'rgba(255, 255, 255, 0.08)',
               color: 'var(--text-muted)'
             }} title={`Position #${getSectionRank('projects')} in Resume Layout`}>
-              #{getSectionRank('projects')}
+              {getSectionRank('projects') ? `#${getSectionRank('projects')}` : 'Hidden'}
             </span>
             {openSections.projects ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
           </div>
@@ -1271,6 +1622,20 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
 
         {openSections.projects && (
           <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            {/* Editable Section Heading */}
+            <div>
+              <label style={{ display: 'block', fontSize: '10.5px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>
+                Section Heading
+              </label>
+              <input
+                type="text"
+                value={resumeData.sectionTitles?.projects ?? ''}
+                onChange={e => updateSectionTitle('projects', e.target.value)}
+                placeholder="Featured Engineering Projects"
+                style={{ width: '100%', fontSize: '12px' }}
+              />
+            </div>
+
             {/* Section Position Quick Controls */}
             <div style={{
               display: 'flex',
@@ -1412,15 +1777,12 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
                   </div>
                 </div>
 
-                <div>
-                  <label style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)' }}>Project Name</label>
-                  <input
-                    type="text"
-                    value={proj.name}
-                    onChange={e => updateProjectField(proj.id, 'name', e.target.value)}
-                    style={{ width: '100%', fontSize: '12px' }}
-                  />
-                </div>
+                <FormattedTextArea
+                  singleLine
+                  label="Project Name"
+                  value={proj.name}
+                  onChange={val => updateProjectField(proj.id, 'name', val)}
+                />
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '8px' }}>
                   <div>
@@ -1445,27 +1807,39 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
                   </div>
                 </div>
 
-                <div>
-                  <label style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)' }}>Tech Stack / Tools</label>
-                  <input
-                    type="text"
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '8px', alignItems: 'end' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-muted)', marginBottom: '3px' }}>
+                      Sub-line Label (clear to hide)
+                    </label>
+                    <input
+                      type="text"
+                      value={proj.techLabel !== undefined ? proj.techLabel : 'Technologies:'}
+                      onChange={e => updateProjectField(proj.id, 'techLabel', e.target.value)}
+                      placeholder="None (no prefix)"
+                      style={{ width: '100%', fontSize: '12px' }}
+                    />
+                  </div>
+                  <FormattedTextArea
+                    singleLine
+                    label="Tech Stack / Sub-line Text"
                     value={proj.techStack || ''}
-                    onChange={e => updateProjectField(proj.id, 'techStack', e.target.value)}
-                    placeholder="Go, Raft, gRPC, Redis, Docker"
-                    style={{ width: '100%', fontSize: '11px' }}
+                    onChange={val => updateProjectField(proj.id, 'techStack', val)}
+                    placeholder="Go, Raft, gRPC, Redis, Docker (or custom details)"
                   />
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)', marginBottom: '2px' }}>
+                  <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-muted)', marginBottom: '4px' }}>
                     Description / Bullets
                   </label>
-                  <textarea
-                    rows={2}
+                  <FormattedTextArea
+                    rows={4}
+                    compact
                     value={proj.bullets.join('\n')}
-                    onChange={e => updateProjectField(proj.id, 'bullets', e.target.value.split('\n'))}
+                    onChange={val => updateProjectField(proj.id, 'bullets', val.split('\n'))}
                     placeholder="Describe implementation and performance achievements..."
-                    style={{ width: '100%', fontSize: '11px', lineHeight: 1.3 }}
+                    style={{ fontSize: '12.5px', lineHeight: 1.45 }}
                   />
                 </div>
               </div>
@@ -1493,7 +1867,7 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Code className="w-4 h-4 text-emerald-400" />
-            <span>Technical Skills Categories</span>
+            <span>{getSectionDisplayName('skills')}</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{
@@ -1504,7 +1878,7 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
               background: 'rgba(255, 255, 255, 0.08)',
               color: 'var(--text-muted)'
             }} title={`Position #${getSectionRank('skills')} in Resume Layout`}>
-              #{getSectionRank('skills')}
+              {getSectionRank('skills') ? `#${getSectionRank('skills')}` : 'Hidden'}
             </span>
             {openSections.skills ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
           </div>
@@ -1512,6 +1886,20 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
 
         {openSections.skills && (
           <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {/* Editable Section Heading */}
+            <div>
+              <label style={{ display: 'block', fontSize: '10.5px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>
+                Section Heading
+              </label>
+              <input
+                type="text"
+                value={resumeData.sectionTitles?.skills ?? ''}
+                onChange={e => updateSectionTitle('skills', e.target.value)}
+                placeholder="Technical Skills"
+                style={{ width: '100%', fontSize: '12px' }}
+              />
+            </div>
+
             {/* Section Position Quick Controls */}
             <div style={{
               display: 'flex',
@@ -1573,23 +1961,39 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
                 flexDirection: 'column',
                 gap: '6px'
               }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: 1, minWidth: 0 }}>
                     <span style={{
                       fontSize: '9.5px',
                       fontWeight: 700,
                       color: 'var(--text-muted)',
                       background: 'rgba(255, 255, 255, 0.06)',
                       padding: '1px 5px',
-                      borderRadius: '3px'
+                      borderRadius: '3px',
+                      flexShrink: 0
                     }}>
                       #{catIdx + 1}
                     </span>
-                    <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#f8fafc' }}>
-                      {cat.category}
-                    </label>
+                    <input
+                      type="text"
+                      value={cat.category}
+                      onChange={e => renameSkillCategory(cat.id, e.target.value)}
+                      placeholder="Category name (e.g. Languages, Databases)"
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        fontSize: '11.5px',
+                        fontWeight: 600,
+                        color: '#f8fafc',
+                        background: 'rgba(30, 41, 59, 0.5)',
+                        border: '1px solid rgba(148, 163, 184, 0.2)',
+                        borderRadius: '4px',
+                        padding: '2px 7px'
+                      }}
+                      title="Edit skill category name"
+                    />
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '3px', flexShrink: 0 }}>
                     <button
                       type="button"
                       onClick={() => moveSkillCategory(catIdx, 'up')}
@@ -1620,23 +2024,101 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
                     >
                       <ChevronDown className="w-3.5 h-3.5 hover:text-emerald-400" />
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => removeSkillCategory(cat.id)}
+                      title="Delete skill category"
+                      style={{
+                        padding: '3px 5px',
+                        color: 'var(--text-muted)',
+                        background: 'transparent',
+                        border: 'none',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <Trash2 className="w-3.5 h-3.5 hover:text-rose-400" />
+                    </button>
                   </div>
                 </div>
 
-                <input
-                  type="text"
+                <FormattedTextArea
+                  singleLine
+                  label="Skills (comma-separated)"
                   value={cat.skills.join(', ')}
-                  onChange={e => {
-                    const newSkills = e.target.value.split(',').map(s => s.trim()).filter(Boolean);
+                  onChange={val => {
+                    const newSkills = val.split(',').map(s => s.trim()).filter(Boolean);
                     updateResumeData(prev => ({
                       ...prev,
                       skillCategories: prev.skillCategories.map(c => c.id === cat.id ? { ...c, skills: newSkills } : c)
                     }));
                   }}
-                  style={{ width: '100%', fontSize: '12px' }}
+                  placeholder="Comma-separated skills (e.g. Go, TypeScript, Python)"
                 />
               </div>
             ))}
+
+            {/* Add New Skill Category */}
+            <div style={{
+              background: 'rgba(15, 23, 42, 0.45)',
+              border: '1px dashed var(--border-medium)',
+              borderRadius: 'var(--radius-sm)',
+              padding: '10px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px'
+            }}>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <input
+                  type="text"
+                  value={newSkillCategoryName}
+                  onChange={e => setNewSkillCategoryName(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), addSkillCategory())}
+                  placeholder="New category (e.g. Languages, Databases, Cloud)..."
+                  style={{ flex: 1, fontSize: '12px' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => addSkillCategory()}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '6px 10px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'rgba(52, 211, 153, 0.15)',
+                    border: '1px solid rgba(52, 211, 153, 0.35)',
+                    color: '#34d399',
+                    fontSize: '11.5px',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add</span>
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
+                <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Quick add:</span>
+                {['Languages', 'Databases', 'Frameworks', 'Cloud & DevOps', 'Tools'].map(preset => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => addSkillCategory(preset)}
+                    style={{
+                      fontSize: '10px',
+                      padding: '2px 7px',
+                      borderRadius: '4px',
+                      background: 'rgba(30, 41, 59, 0.7)',
+                      border: '1px solid var(--border-subtle)',
+                      color: '#cbd5e1',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    + {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -1660,7 +2142,7 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <GraduationCap className="w-4 h-4 text-sky-400" />
-            <span>Education ({(resumeData.education || []).length})</span>
+            <span>{getSectionDisplayName('education')} ({(resumeData.education || []).length})</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{
@@ -1671,7 +2153,7 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
               background: 'rgba(255, 255, 255, 0.08)',
               color: 'var(--text-muted)'
             }} title={`Position #${getSectionRank('education')} in Resume Layout`}>
-              #{getSectionRank('education')}
+              {getSectionRank('education') ? `#${getSectionRank('education')}` : 'Hidden'}
             </span>
             {openSections.education ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
           </div>
@@ -1679,6 +2161,20 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
 
         {openSections.education && (
           <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            {/* Editable Section Heading */}
+            <div>
+              <label style={{ display: 'block', fontSize: '10.5px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>
+                Section Heading
+              </label>
+              <input
+                type="text"
+                value={resumeData.sectionTitles?.education ?? ''}
+                onChange={e => updateSectionTitle('education', e.target.value)}
+                placeholder="Education"
+                style={{ width: '100%', fontSize: '12px' }}
+              />
+            </div>
+
             {/* Section Position Quick Controls */}
             <div style={{
               display: 'flex',
@@ -1777,6 +2273,53 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
               </div>
             </div>
 
+            {/* Education Primary Display Selector */}
+            <div style={{ 
+              display: 'flex', 
+              alignItems: 'center', 
+              justifyContent: 'space-between', 
+              padding: '8px 10px', 
+              background: 'rgba(15, 23, 42, 0.4)', 
+              borderRadius: 'var(--radius-sm)', 
+              border: '1px solid var(--border-subtle)' 
+            }}>
+              <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Primary Display:</span>
+              <div style={{ display: 'flex', gap: '4px' }}>
+                <button
+                  type="button"
+                  onClick={() => updateResumeData(prev => ({ ...prev, educationPrimaryField: 'degree' }))}
+                  style={{
+                    padding: '3px 8px',
+                    fontSize: '11px',
+                    borderRadius: '4px',
+                    fontWeight: 600,
+                    background: (resumeData.educationPrimaryField || 'degree') === 'degree' ? 'var(--accent-primary)' : 'rgba(30, 41, 59, 0.6)',
+                    color: (resumeData.educationPrimaryField || 'degree') === 'degree' ? '#090d16' : 'var(--text-secondary)',
+                    border: 'none',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Degree First
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateResumeData(prev => ({ ...prev, educationPrimaryField: 'institution' }))}
+                  style={{
+                    padding: '3px 8px',
+                    fontSize: '11px',
+                    borderRadius: '4px',
+                    fontWeight: 600,
+                    background: resumeData.educationPrimaryField === 'institution' ? 'var(--accent-primary)' : 'rgba(30, 41, 59, 0.6)',
+                    color: resumeData.educationPrimaryField === 'institution' ? '#090d16' : 'var(--text-secondary)',
+                    border: 'none',
+                    cursor: 'pointer'
+                  }}
+                >
+                  College First
+                </button>
+              </div>
+            </div>
+
             <button
               type="button"
               onClick={addEducation}
@@ -1867,36 +2410,91 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
                   </div>
                 </div>
 
-                <div>
-                  <label style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)' }}>Degree / Program</label>
-                  <input
-                    type="text"
-                    value={edu.degree}
-                    onChange={e => updateEducationField(edu.id, 'degree', e.target.value)}
-                    style={{ width: '100%', fontSize: '12px' }}
-                  />
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <span style={{ fontSize: '10.5px', fontWeight: 600, color: 'var(--text-muted)' }}>
+                    {(resumeData.educationPrimaryField || 'degree') === 'institution'
+                      ? 'Order: College (Primary) → Degree'
+                      : 'Order: Degree (Primary) → College'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => updateResumeData(prev => ({
+                      ...prev,
+                      educationPrimaryField: prev.educationPrimaryField === 'institution' ? 'degree' : 'institution'
+                    }))}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '3px 8px',
+                      borderRadius: '4px',
+                      background: 'rgba(56, 189, 248, 0.12)',
+                      border: '1px solid rgba(56, 189, 248, 0.3)',
+                      color: '#38bdf8',
+                      fontSize: '10.5px',
+                      fontWeight: 600,
+                      cursor: 'pointer'
+                    }}
+                    title="Swap Degree and College order on resume and in editor"
+                  >
+                    <ArrowUpDown className="w-3 h-3" />
+                    <span>Swap Degree ↔ College</span>
+                  </button>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)' }}>Institution / University</label>
-                    <input
-                      type="text"
+                {(resumeData.educationPrimaryField || 'degree') === 'institution' ? (
+                  <>
+                    <FormattedTextArea
+                      singleLine
+                      label="Institution / University (Primary)"
                       value={edu.institution}
-                      onChange={e => updateEducationField(edu.id, 'institution', e.target.value)}
-                      style={{ width: '100%', fontSize: '11px' }}
+                      onChange={val => updateEducationField(edu.id, 'institution', val)}
                     />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)' }}>Location</label>
-                    <input
-                      type="text"
-                      value={edu.location}
-                      onChange={e => updateEducationField(edu.id, 'location', e.target.value)}
-                      style={{ width: '100%', fontSize: '11px' }}
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                      <FormattedTextArea
+                        singleLine
+                        label="Degree / Program (Secondary)"
+                        value={edu.degree}
+                        onChange={val => updateEducationField(edu.id, 'degree', val)}
+                      />
+                      <div>
+                        <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-muted)', marginBottom: '3px' }}>Location</label>
+                        <input
+                          type="text"
+                          value={edu.location}
+                          onChange={e => updateEducationField(edu.id, 'location', e.target.value)}
+                          style={{ width: '100%', fontSize: '12.5px' }}
+                        />
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <FormattedTextArea
+                      singleLine
+                      label="Degree / Program (Primary)"
+                      value={edu.degree}
+                      onChange={val => updateEducationField(edu.id, 'degree', val)}
                     />
-                  </div>
-                </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                      <FormattedTextArea
+                        singleLine
+                        label="Institution / University (Secondary)"
+                        value={edu.institution}
+                        onChange={val => updateEducationField(edu.id, 'institution', val)}
+                      />
+                      <div>
+                        <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-muted)', marginBottom: '3px' }}>Location</label>
+                        <input
+                          type="text"
+                          value={edu.location}
+                          onChange={e => updateEducationField(edu.id, 'location', e.target.value)}
+                          style={{ width: '100%', fontSize: '12.5px' }}
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                   <div>
@@ -1930,16 +2528,13 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
                       style={{ width: '100%', fontSize: '11px' }}
                     />
                   </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)' }}>Honors / Coursework (Optional)</label>
-                    <input
-                      type="text"
-                      value={edu.highlights || ''}
-                      onChange={e => updateEducationField(edu.id, 'highlights', e.target.value)}
-                      placeholder="E.g., Magna Cum Laude"
-                      style={{ width: '100%', fontSize: '11px' }}
-                    />
-                  </div>
+                  <FormattedTextArea
+                    singleLine
+                    label="Honors / Coursework (Optional)"
+                    value={edu.highlights || ''}
+                    onChange={val => updateEducationField(edu.id, 'highlights', val)}
+                    placeholder="E.g., Magna Cum Laude"
+                  />
                 </div>
               </div>
             ))}
@@ -1966,7 +2561,7 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Award className="w-4 h-4 text-amber-400" />
-            <span>Certifications & Achievements ({(resumeData.certifications || []).length})</span>
+            <span>{getSectionDisplayName('certifications')} ({(resumeData.certifications || []).length})</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span style={{
@@ -1977,7 +2572,7 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
               background: 'rgba(255, 255, 255, 0.08)',
               color: 'var(--text-muted)'
             }} title={`Position #${getSectionRank('certifications')} in Resume Layout`}>
-              #{getSectionRank('certifications')}
+              {getSectionRank('certifications') ? `#${getSectionRank('certifications')}` : 'Hidden'}
             </span>
             {openSections.certifications ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
           </div>
@@ -1985,6 +2580,20 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
 
         {openSections.certifications && (
           <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            {/* Editable Section Heading */}
+            <div>
+              <label style={{ display: 'block', fontSize: '10.5px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>
+                Section Heading
+              </label>
+              <input
+                type="text"
+                value={resumeData.sectionTitles?.certifications ?? resumeData.certificationsTitle ?? ''}
+                onChange={e => updateSectionTitle('certifications', e.target.value)}
+                placeholder="Certifications & Achievements"
+                style={{ width: '100%', fontSize: '12px' }}
+              />
+            </div>
+
             {/* Section Position Quick Controls */}
             <div style={{
               display: 'flex',
@@ -2140,28 +2749,22 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
                   </div>
                 </div>
 
-                <div>
-                  <label style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)' }}>Certification Name or Achievement Sentence</label>
-                  <input
-                    type="text"
-                    value={cert.title}
-                    onChange={e => updateCertificationField(cert.id, 'title', e.target.value)}
-                    placeholder="e.g., AWS Solutions Architect OR Achieved Rank 494 in GATE 2022"
-                    style={{ width: '100%', fontSize: '12px' }}
-                  />
-                </div>
+                <FormattedTextArea
+                  singleLine
+                  label="Certification Name or Achievement Sentence"
+                  value={cert.title}
+                  onChange={val => updateCertificationField(cert.id, 'title', val)}
+                  placeholder="e.g., AWS Solutions Architect OR Achieved Rank 494 in GATE 2022"
+                />
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '8px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)' }}>Issuing Organization (optional)</label>
-                    <input
-                      type="text"
-                      value={cert.issuer}
-                      onChange={e => updateCertificationField(cert.id, 'issuer', e.target.value)}
-                      placeholder="e.g., Amazon, Samsung, IIT"
-                      style={{ width: '100%', fontSize: '11px' }}
-                    />
-                  </div>
+                  <FormattedTextArea
+                    singleLine
+                    label="Issuing Organization (optional)"
+                    value={cert.issuer}
+                    onChange={val => updateCertificationField(cert.id, 'issuer', val)}
+                    placeholder="e.g., Amazon, Samsung, IIT"
+                  />
                   <div>
                     <label style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)' }}>Year / Date (optional)</label>
                     <input
@@ -2178,6 +2781,282 @@ Output ONLY the single revised bullet point without bullet symbol or quotation m
           </div>
         )}
       </div>
+
+      {/* Custom Sections Accordions */}
+      {(resumeData.customSections || []).map(cs => {
+        const isOpen = Boolean(openSections[cs.id]);
+        const rank = getSectionRank(cs.id);
+        const displayName = getSectionDisplayName(cs.id);
+
+        return (
+          <div key={cs.id} className="glass-panel" style={{ overflow: 'hidden', flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => toggleSection(cs.id)}
+              style={{
+                width: '100%',
+                padding: '12px 16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                background: 'rgba(15, 23, 42, 0.6)',
+                fontSize: '13px',
+                fontWeight: 600,
+                color: '#f8fafc'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Layers className="w-4 h-4 text-sky-400" />
+                <span>{displayName}</span>
+                <span style={{
+                  fontSize: '9.5px',
+                  fontWeight: 700,
+                  padding: '1px 5px',
+                  borderRadius: '3px',
+                  background: 'rgba(56, 189, 248, 0.15)',
+                  color: '#38bdf8'
+                }}>
+                  Custom
+                </span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{
+                  fontSize: '10px',
+                  fontWeight: 700,
+                  padding: '1px 5px',
+                  borderRadius: '3px',
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  color: 'var(--text-muted)'
+                }}>
+                  {rank ? `#${rank}` : 'Hidden'}
+                </span>
+                {isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+              </div>
+            </button>
+
+            {isOpen && (
+              <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {/* Section Heading & Delete */}
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
+                  <div style={{ flex: 1 }}>
+                    <label style={{ display: 'block', fontSize: '10.5px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>
+                      Section Heading
+                    </label>
+                    <input
+                      type="text"
+                      value={resumeData.sectionTitles?.[cs.id] ?? cs.title ?? ''}
+                      onChange={e => {
+                        const val = e.target.value;
+                        updateSectionTitle(cs.id, val);
+                        updateCustomSection(cs.id, prev => ({ ...prev, title: val }));
+                      }}
+                      placeholder="Custom Section Title"
+                      style={{ width: '100%', fontSize: '12px' }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => deleteCustomSection(cs.id)}
+                    style={{
+                      padding: '7px 10px',
+                      borderRadius: 'var(--radius-sm)',
+                      background: 'rgba(244, 63, 94, 0.12)',
+                      border: '1px solid rgba(244, 63, 94, 0.3)',
+                      color: '#fb7185',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      cursor: 'pointer'
+                    }}
+                    title="Delete custom section"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                </div>
+
+                {/* Layout Mode */}
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '6px 10px',
+                  background: 'rgba(15, 23, 42, 0.4)',
+                  borderRadius: 'var(--radius-sm)',
+                  border: '1px solid var(--border-subtle)'
+                }}>
+                  <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Format:</span>
+                  <div style={{ display: 'flex', gap: '4px' }}>
+                    {[
+                      { id: 'list', label: 'Entries' },
+                      { id: 'paragraph', label: 'Paragraph' },
+                      { id: 'tags', label: 'Tags' }
+                    ].map(opt => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => updateCustomSection(cs.id, prev => ({ ...prev, layout: opt.id }))}
+                        style={{
+                          padding: '2px 8px',
+                          fontSize: '10.5px',
+                          fontWeight: 600,
+                          borderRadius: '4px',
+                          background: (cs.layout || 'list') === opt.id ? 'var(--accent-primary)' : 'rgba(30, 41, 59, 0.6)',
+                          color: (cs.layout || 'list') === opt.id ? '#090d16' : 'var(--text-secondary)',
+                          border: 'none',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {cs.layout === 'paragraph' && (
+                  <FormattedTextArea
+                    rows={4}
+                    value={cs.content || ''}
+                    onChange={val => updateCustomSection(cs.id, prev => ({ ...prev, content: val }))}
+                    placeholder="Write formatted paragraph content..."
+                    style={{ fontSize: '12px', lineHeight: 1.4 }}
+                  />
+                )}
+
+                {cs.layout === 'tags' && (
+                  <FormattedTextArea
+                    singleLine
+                    label="Comma-separated items (e.g. English (Native), Spanish (Fluent))"
+                    value={cs.content || ''}
+                    onChange={val => updateCustomSection(cs.id, prev => ({ ...prev, content: val }))}
+                    placeholder="Item 1, Item 2, Item 3..."
+                  />
+                )}
+
+                {(!cs.layout || cs.layout === 'list') && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <button
+                      type="button"
+                      onClick={() => updateCustomSection(cs.id, prev => ({
+                        ...prev,
+                        items: [
+                          { id: `item-${Date.now()}`, title: '', subtitle: '', date: '', description: '', bullets: [] },
+                          ...(prev.items || [])
+                        ]
+                      }))}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px',
+                        padding: '7px',
+                        borderRadius: 'var(--radius-sm)',
+                        background: 'rgba(30, 41, 59, 0.6)',
+                        border: '1px dashed var(--border-medium)',
+                        color: 'var(--text-primary)',
+                        fontSize: '12px',
+                        fontWeight: 600
+                      }}
+                    >
+                      <Plus className="w-3.5 h-3.5 text-sky-400" />
+                      <span>Add Entry</span>
+                    </button>
+
+                    {(cs.items || []).map((item, itemIdx) => (
+                      <div key={item.id} style={{
+                        background: 'rgba(15, 23, 42, 0.4)',
+                        border: '1px solid var(--border-subtle)',
+                        borderRadius: 'var(--radius-sm)',
+                        padding: '10px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '8px'
+                      }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span style={{ fontSize: '11px', fontWeight: 700, color: '#f8fafc' }}>
+                            #{itemIdx + 1} {item.title || 'New Entry'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateCustomSection(cs.id, prev => ({
+                              ...prev,
+                              items: (prev.items || []).filter(i => i.id !== item.id)
+                            }))}
+                            style={{ color: 'var(--text-muted)', padding: '2px' }}
+                            title="Delete entry"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 hover:text-rose-400" />
+                          </button>
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                          <FormattedTextArea
+                            singleLine
+                            label="Title / Role / Publication"
+                            value={item.title || ''}
+                            onChange={val => updateCustomSection(cs.id, prev => ({
+                              ...prev,
+                              items: (prev.items || []).map(i => i.id === item.id ? { ...i, title: val } : i)
+                            }))}
+                            placeholder="Title / Role / Publication"
+                          />
+                          <FormattedTextArea
+                            singleLine
+                            label="Organization / Venue"
+                            value={item.subtitle || ''}
+                            onChange={val => updateCustomSection(cs.id, prev => ({
+                              ...prev,
+                              items: (prev.items || []).map(i => i.id === item.id ? { ...i, subtitle: val } : i)
+                            }))}
+                            placeholder="Organization / Venue (optional)"
+                          />
+                        </div>
+
+                        <input
+                          type="text"
+                          value={item.date || ''}
+                          onChange={e => updateCustomSection(cs.id, prev => ({
+                            ...prev,
+                            items: (prev.items || []).map(i => i.id === item.id ? { ...i, date: e.target.value } : i)
+                          }))}
+                          placeholder="Date / Year (optional)"
+                          style={{ fontSize: '11px' }}
+                        />
+
+                        <FormattedTextArea
+                          rows={2}
+                          compact
+                          value={item.description || ''}
+                          onChange={val => updateCustomSection(cs.id, prev => ({
+                            ...prev,
+                            items: (prev.items || []).map(i => i.id === item.id ? { ...i, description: val } : i)
+                          }))}
+                          placeholder="Description (supports bold, italic, code)..."
+                          style={{ fontSize: '11px', lineHeight: 1.3 }}
+                        />
+
+                        <FormattedTextArea
+                          rows={2}
+                          compact
+                          value={(item.bullets || []).join('\n')}
+                          onChange={val => updateCustomSection(cs.id, prev => ({
+                            ...prev,
+                            items: (prev.items || []).map(i => i.id === item.id ? { ...i, bullets: val.split('\n').filter(Boolean) } : i)
+                          }))}
+                          placeholder="Bullet points (one per line, optional)..."
+                          style={{ fontSize: '11px', lineHeight: 1.3 }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
 
     </div>
   );
